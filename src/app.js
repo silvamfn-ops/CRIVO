@@ -14,7 +14,7 @@ import {
   parseAndVerifyPackage,
   applyImportedPackage
 } from "./storage/share-package.js";
-import { analyzeExpediente } from "./ai/gemini-client.js";
+import { analyzeExpediente, listAvailableModels } from "./ai/gemini-client.js";
 import { getDefaultChecklist, renderChecklist } from "./ui/checklist.js";
 import { DraftsEditor } from "./ui/drafts-editor.js";
 import { parseDroppedMessageFile } from "./utils/email-parser.js";
@@ -612,6 +612,41 @@ if (btnPickEmailFile && emailFilePicker) {
       await ingestEmailFile(file);
     }
     e.target.value = "";
+  });
+}
+
+
+const btnListModels = document.getElementById("btnListModels");
+if (btnListModels) {
+  btnListModels.addEventListener("click", async () => {
+    btnListModels.disabled = true;
+    btnListModels.textContent = "...";
+    try {
+      const models = await listAvailableModels(apiKeyInput.value);
+      if (!models.length) {
+        showBanner("Nenhum modelo Gemini com generateContent foi devolvido pela API.", true);
+        return;
+      }
+      const currentVal = modelSelect.value;
+      modelSelect.innerHTML = "";
+      models.forEach((m) => {
+        const opt = document.createElement("option");
+        opt.value = m.name;
+        opt.textContent = m.name;
+        if (m.name === currentVal) opt.selected = true;
+        modelSelect.appendChild(opt);
+      });
+      const preferred = models.find((m) => /flash/i.test(m.name)) || models[0];
+      if (!models.some((m) => m.name === currentVal) && preferred) {
+        modelSelect.value = preferred.name;
+      }
+      showBanner(`Modelos atualizados (${models.length}): selecionado ${modelSelect.value}.`);
+    } catch (err) {
+      showBanner(err.message, true);
+    } finally {
+      btnListModels.disabled = false;
+      btnListModels.textContent = "Modelos";
+    }
   });
 }
 

@@ -1,3 +1,25 @@
+
+export async function listAvailableModels(apiKey) {
+  if (!apiKey || !apiKey.trim()) {
+    throw new Error("Introduza a chave API do Gemini antes de listar os modelos.");
+  }
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey.trim())}`;
+  const response = await fetch(endpoint);
+  if (!response.ok) {
+    const errBody = await response.text();
+    throw new Error(`Erro HTTP ${response.status} ao listar modelos: ${errBody.slice(0, 220)}`);
+  }
+  const data = await response.json();
+  const models = (data.models || [])
+    .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+    .map((m) => ({
+      name: (m.name || "").replace(/^models\//, ""),
+      displayName: m.displayName || ""
+    }))
+    .filter((m) => m.name.toLowerCase().includes("gemini"));
+  return models;
+}
+
 export async function analyzeExpediente({ apiKey, model, systemPrompt, userPrompt }) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error("Introduza a chave API do Gemini no cabeçalho antes de executar a triagem.");

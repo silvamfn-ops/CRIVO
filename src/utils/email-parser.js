@@ -94,7 +94,7 @@ function parseEmlText(text) {
   return { subject, from, date, text: fullText };
 }
 
-const NOISE_LINE_RE = /^(Mime-Version|Received|DKIM-Signature|ARC-|Authentication-Results|Received-SPF|Return-Path|Delivered-To|Message-ID|Thread-Topic|Thread-Index|Content-Type|Content-Transfer-Encoding|Content-Language|Accept-Language|X-MS-|X-Microsoft-|X-Forefront-|X-OriginatorOrg|X-EOP|X-Proofpoint|X-Spam|X-Mailer|List-Unsubscribe|Boundary=|charset=|Root Entry|__properties_version|__substg1\.0_|__nameid_version|IPM\.Note|SMTP|EX:|\/O=)/i;
+const NOISE_LINE_RE = /^(Mime-Version|Received|DKIM-Signature|ARC-|Authentication-Results|Received-SPF|Return-Path|Delivered-To|Message-ID|Thread-Topic|Thread-Index|Content-Type|Content-Transfer-Encoding|Content-Language|Accept-Language|X-MS-|X-Microsoft-|X-Forefront-|X-OriginatorOrg|X-EOP|X-Proofpoint|X-Spam|X-Mailer|X-MS-Exchange|X-MS-PublicAttrs|X-MS-Has-Attach|X-MS-TNEF|X-MS-Office365|X-MS-Traffic|X-MS-TRInterop|X-Forefront-Antispam|X-OriginatorOrg|ConnectorID|MessageCorrelationID|ThreatScanner|LastIndexingAttemptTime|permitted sender identity|List-Unsubscribe|Boundary=|charset=|Root Entry|__properties_version|__substg1\.0_|__nameid_version|IPM\.Note|SMTP|EX:|\/O=)/i;
 
 function isLikelyHeaderOrMachineNoise(line) {
   const s = line.trim();
