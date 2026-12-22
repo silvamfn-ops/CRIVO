@@ -1,0 +1,442 @@
+import { SYSTEM_PROMPT_SECPOL, buildUserPrompt } from "./config/prompt.js";
+import {
+  getOrCreateDeviceId,
+  putRecord,
+  getRecord,
+  getAllRecords,
+  getByExpedienteId,
+  appendAuditLog
+} from "./storage/db.js";
+import { sha256HexFromBuffer } from "./storage/crypto.js";
+import {
+  buildCasePackage,
+  savePackageToDirectoryOrDownload,
+  parseAndVerifyPackage,
+  applyImportedPackage
+} from "./storage/share-package.js";
+import { analyzeExpediente } from "./ai/gemini-client.js";
+import { getDefaultChecklist, renderChecklist } from "./ui/checklist.js";
+import { DraftsEditor } from "./ui/drafts-editor.js";
+
+const RAMO_TO_STATE = {
+  pedido_dados: "AGUARDA_RESPOSTA_EMAIL",
+  elaborar_auto: "ELABORAR_AUTO",
+  encaminhamento: "ENCAMINHAMENTO",
+  arquivamento: "ARQUIVAMENTO"
+};
+
+const RAMO_TO_TAB = {
+  pedido_dados: "email",
+  elaborar_auto: "auto_noticia",
+  encaminhamento: "oficio_envio",
+  arquivamento: "arquivamento"
+};
+
+let currentCaseId = null;
+let currentChecklist = getDefaultChecklist();
+let currentEvidences = [];
+let sharedDirHandle = null;
+let pendingImport = null;
+
+// Elementos DOM
+const deviceBadge = document.getElementById("deviceBadge");
+const networkBadge = document.getElementById("networkBadge");
+const apiKeyInput = document.getElementById("apiKeyInput");
+const modelSelect = document.getElementById("modelSelect");
+const statusBanner = document.getElementById("statusBanner");
+const savedCasesSelect = document.getElementById("savedCasesSelect");
+
+const refSiopInput = document.getElementById("refSiopInput");
+const nupInput = document.getElementById("nupInput");
+const dataRececaoInput = document.getElementById("dataRececaoInput");
+const faseTriagemSelect = document.getElementById("faseTriagemSelect");
+const prazoDiasInput = document.getElementById("prazoDiasInput");
+const assinaturaInput = document.getElementById("assinaturaInput");
+const emailBodyInput = document.getElementById("emailBodyInput");
+const evidenceList = document.getElementById("evidenceList");
+const checklistContainer = document.getElementById("checklistContainer");
+const stateBadge = document.getElementById("stateBadge");
+
+const confidenceBadge = document.getElementById("confidenceBadge");
+const outClassificacao = document.getElementById("outClassificacao");
+const outNatureza = document.getElementById("outNatureza");
+const outEnquadramento = document.getElementById("outEnquadramento");
+const outSintese = document.getElementById("outSintese");
+const outRiscos = document.getElementById("outRiscos");
+const ramoDecisaoSelect = document.getElementById("ramoDecisaoSelect");
+const outFullMarkdown = document.getElementById("outFullMarkdown");
+const auditLogList = document.getElementById("auditLogList");
+
+const draftsEditor = new DraftsEditor(
+  document.getElementById("draftsEditorContainer"),
+  document.getElementById("guardrailStatusBadge"),
+  () => {}
+);
+
+function showBanner(msg, isError = false) {
+  statusBanner.textContent = msg;
+  statusBanner.className = isError ? "banner error" : "banner";
+  setTimeout(() => {
+    statusBanner.className = "banner hidden";
+  }, 6000);
+}
+
+function updateNetworkStatus() {
+  if (navigator.onLine) {
+    networkBadge.textContent = "Online";
+    networkBadge.className = "chip chip-ok";
+  } else {
+    networkBadge.textContent = "Offline (Local-First)";
+    networkBadge.className = "chip chip-warn";
+  }
+}
+
+function createNewCaseState() {
+  currentCaseId = `exp-${Date.now()}`;
+  currentChecklist = getDefaultChecklist();
+  currentEvidences = [];
+
+  refSiopInput.value = "";
+  nupInput.value = "";
+  dataRececaoInput.value = new Date().toISOString().slice(0, 10);
+  faseTriagemSelect.value = "inicial";
+  prazoDiasInput.value = "10";
+  assinaturaInput.value = "";
+  emailBodyInput.value = "";
+  stateBadge.textContent = "INGESTAO_SIOP_D";
+
+  outClassificacao.textContent = "Aguarda análise";
+  outNatureza.textContent = "---";
+  outEnquadramento.textContent = "---";
+  confidenceBadge.textContent = "Confiança: ---";
+  outSintese.textContent = "Sem parecer gerado.";
+  outRiscos.innerHTML = '<li class="muted">Nenhum risco assinalado.</li>';
+  outFullMarkdown.textContent = "O relatório estruturado aparecerá aqui após execução.";
+  auditLogList.innerHTML = "";
+
+  renderEvidences();
+  refreshChecklist();
+  draftsEditor.setDrafts({});
+}
+
+function renderEvidences() {
+  if (!currentEvidences.length) {
+    evidenceList.innerHTML = '<li class="muted">Nenhum anexo associado.</li>';
+    return;
+  }
+  evidenceList.innerHTML = currentEvidences
+    .map((ev) => `<li><strong>${ev.nome}</strong> — SHA-256: <code>${ev.sha256}</code></li>`)
+    .join("");
+}
+
+function refreshChecklist() {
+  renderChecklist(checklistContainer, currentChecklist, (idx, checked) => {
+    currentChecklist[idx].presente = checked;
+    refreshChecklist();
+  });
+}
+
+async function refreshSavedCasesDropdown() {
+  const cases = await getAllRecords("expedientes");
+  cases.sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
+  savedCasesSelect.innerHTML = '<option value="">-- Expedientes Locais (IndexedDB) --</option>';
+  cases.forEach((c) => {
+    const opt = document.createElement("option");
+    opt.value = c.id;
+    opt.textContent = `${c.ref_siop_d || c.id} [${c.estado}] (${c.fase_triagem})`;
+    if (c.id === currentCaseId) opt.selected = true;
+    savedCasesSelect.appendChild(opt);
+  });
+}
+
+async function refreshAuditLogs() {
+  if (!currentCaseId) return;
+  const logs = await getByExpedienteId("audit_log", currentCaseId);
+  logs.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  auditLogList.innerHTML = logs
+    .map((l) => `<li><code>${l.timestamp.slice(0, 19)}</code> [${l.device_id}] <strong>${l.acao}</strong>: ${l.detalhe_sem_pii}</li>`)
+    .join("");
+}
+
+async function saveCurrentCase(estadoOverride = null) {
+  const ramo = ramoDecisaoSelect.value;
+  const estado = estadoOverride || stateBadge.textContent || "INGESTAO_SIOP_D";
+
+  const expRecord = {
+    id: currentCaseId,
+    ref_siop_d: refSiopInput.value.trim(),
+    nup_registo: nupInput.value.trim(),
+    data_rececao: dataRececaoInput.value,
+    fase_triagem: faseTriagemSelect.value,
+    prazo_dias_uteis: Number(prazoDiasInput.value) || 10,
+    assinatura_seccao: assinaturaInput.value.trim(),
+    texto_expediente: emailBodyInput.value,
+    ramo_decisao: ramo,
+    estado,
+    updated_at: new Date().toISOString()
+  };
+
+  await putRecord("expedientes", expRecord);
+  await putRecord("checklists", {
+    id: `chk-${currentCaseId}`,
+    expediente_id: currentCaseId,
+    items: currentChecklist
+  });
+
+  for (const ev of currentEvidences) {
+    await putRecord("evidencias_meta", { ...ev, expediente_id: currentCaseId });
+  }
+
+  const drafts = draftsEditor.getDrafts();
+  await putRecord("minutas", {
+    id: `min-${currentCaseId}`,
+    expediente_id: currentCaseId,
+    ...drafts
+  });
+
+  await appendAuditLog(currentCaseId, "GUARDADO_LOCAL", `Estado: ${estado} | Fase: ${expRecord.fase_triagem}`);
+  await refreshSavedCasesDropdown();
+  await refreshAuditLogs();
+  return expRecord;
+}
+
+async function loadCaseById(id) {
+  const exp = await getRecord("expedientes", id);
+  if (!exp) return;
+
+  currentCaseId = exp.id;
+  refSiopInput.value = exp.ref_siop_d || "";
+  nupInput.value = exp.nup_registo || "";
+  dataRececaoInput.value = exp.data_rececao || "";
+  faseTriagemSelect.value = exp.fase_triagem || "inicial";
+  prazoDiasInput.value = exp.prazo_dias_uteis || 10;
+  assinaturaInput.value = exp.assinatura_seccao || "";
+  emailBodyInput.value = exp.texto_expediente || "";
+  stateBadge.textContent = exp.estado || "INGESTAO_SIOP_D";
+  if (exp.ramo_decisao) ramoDecisaoSelect.value = exp.ramo_decisao;
+
+  const chk = await getRecord("checklists", `chk-${id}`);
+  currentChecklist = chk?.items || getDefaultChecklist();
+  refreshChecklist();
+
+  currentEvidences = await getByExpedienteId("evidencias_meta", id);
+  renderEvidences();
+
+  const parecer = await getRecord("pareceres", `par-${id}`);
+  if (parecer) {
+    applyParecerToUI(parecer.structured, parecer.markdownReport);
+  }
+
+  const minutas = await getRecord("minutas", `min-${id}`);
+  draftsEditor.setDrafts(minutas || {}, RAMO_TO_TAB[exp.ramo_decisao] || "email");
+
+  await refreshAuditLogs();
+}
+
+function applyParecerToUI(structured, markdownReport) {
+  outClassificacao.textContent = structured.classificacao || "---";
+  outNatureza.textContent = structured.natureza_ilicito || "---";
+  outEnquadramento.textContent = structured.enquadramento_provisorio || "---";
+  confidenceBadge.textContent = `Confiança: ${structured.grau_confianca || "---"}`;
+  outSintese.textContent = structured.sintese_factos || "---";
+
+  const riscos = structured.riscos_prazos || [];
+  outRiscos.innerHTML = riscos.length
+    ? riscos.map((r) => `<li>${r}</li>`).join("")
+    : '<li class="muted">Nenhum risco assinalado.</li>';
+
+  if (structured.checklist && structured.checklist.length) {
+    currentChecklist = structured.checklist;
+    refreshChecklist();
+  }
+
+  if (structured.ramo_decisao && RAMO_TO_STATE[structured.ramo_decisao]) {
+    ramoDecisaoSelect.value = structured.ramo_decisao;
+    stateBadge.textContent = RAMO_TO_STATE[structured.ramo_decisao];
+  }
+
+  outFullMarkdown.textContent = markdownReport || "";
+}
+
+// Eventos
+document.getElementById("btnClearKey").addEventListener("click", () => {
+  apiKeyInput.value = "";
+  showBanner("Chave API removida da memória.");
+});
+
+document.getElementById("btnNewCase").addEventListener("click", () => {
+  createNewCaseState();
+  showBanner("Novo expediente iniciado localmente.");
+});
+
+document.getElementById("btnLoadFixture").addEventListener("click", async () => {
+  const res = await fetch("./tests/fixtures-anonimizadas.json");
+  const fixtures = await res.json();
+  const sample = fixtures[0];
+  createNewCaseState();
+  refSiopInput.value = sample.ref_siop_d;
+  dataRececaoInput.value = sample.data_rececao;
+  faseTriagemSelect.value = sample.fase_triagem;
+  emailBodyInput.value = sample.texto_expediente;
+  showBanner("Caso exemplo anonimizado carregado.");
+});
+
+savedCasesSelect.addEventListener("change", async () => {
+  if (savedCasesSelect.value) {
+    await loadCaseById(savedCasesSelect.value);
+  }
+});
+
+document.getElementById("evidenceFileInput").addEventListener("change", async (e) => {
+  for (const file of e.target.files) {
+    const buffer = await file.arrayBuffer();
+    const sha256 = await sha256HexFromBuffer(buffer);
+    currentEvidences.push({
+      id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      nome: file.name,
+      mime: file.type || "application/octet-stream",
+      tamanho_bytes: file.size,
+      sha256
+    });
+  }
+  renderEvidences();
+  e.target.value = "";
+});
+
+document.getElementById("btnSaveLocal").addEventListener("click", async () => {
+  await saveCurrentCase();
+  showBanner("Expediente guardado no IndexedDB local.");
+});
+
+document.getElementById("btnAnalyze").addEventListener("click", async () => {
+  const texto = emailBodyInput.value.trim();
+  if (!texto) {
+    showBanner("Cole o conteúdo da mensagem antes de analisar.", true);
+    return;
+  }
+
+  const btn = document.getElementById("btnAnalyze");
+  btn.disabled = true;
+  btn.textContent = "A analisar...";
+  stateBadge.textContent = "TRIAGEM_IA";
+
+  try {
+    const context = await saveCurrentCase("TRIAGEM_IA");
+    context.anexos_meta = currentEvidences;
+
+    const userPrompt = buildUserPrompt(context);
+    const { structured, markdownReport } = await analyzeExpediente({
+      apiKey: apiKeyInput.value,
+      model: modelSelect.value,
+      systemPrompt: SYSTEM_PROMPT_SECPOL,
+      userPrompt
+    });
+
+    applyParecerToUI(structured, markdownReport);
+
+    await putRecord("pareceres", {
+      id: `par-${currentCaseId}`,
+      expediente_id: currentCaseId,
+      structured,
+      markdownReport,
+      created_at: new Date().toISOString()
+    });
+
+    const preferredTab = RAMO_TO_TAB[structured.ramo_decisao] || "email";
+    draftsEditor.setDrafts(structured.minutas || {}, preferredTab);
+
+    const nextState = RAMO_TO_STATE[structured.ramo_decisao] || "REVISAO_HUMANA";
+    await saveCurrentCase(nextState);
+    await appendAuditLog(currentCaseId, "TRIAGEM_IA_CONCLUIDA", `Classificação: ${structured.classificacao}`);
+    await refreshAuditLogs();
+    showBanner("Triagem jurídico-operacional concluída.");
+  } catch (err) {
+    await saveCurrentCase("AGUARDA_ANALISE_IA");
+    showBanner(err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Analisar Triagem (IA)";
+  }
+});
+
+ramoDecisaoSelect.addEventListener("change", () => {
+  const ramo = ramoDecisaoSelect.value;
+  stateBadge.textContent = RAMO_TO_STATE[ramo] || "REVISAO_HUMANA";
+  draftsEditor.activeTab = RAMO_TO_TAB[ramo] || "email";
+  draftsEditor.render();
+});
+
+document.getElementById("btnShareDir").addEventListener("click", async () => {
+  if (!window.showDirectoryPicker) {
+    showBanner("O navegador atual não suporta seleção direta de pasta. Use Exportar/Importar Pacote.", true);
+    return;
+  }
+  try {
+    sharedDirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+    showBanner(`Pasta partilhada ligada: ${sharedDirHandle.name}`);
+  } catch {
+    showBanner("Seleção de pasta cancelada.");
+  }
+});
+
+document.getElementById("btnExportPackage").addEventListener("click", async () => {
+  try {
+    await saveCurrentCase();
+    const pkg = await buildCasePackage(currentCaseId);
+    const res = await savePackageToDirectoryOrDownload(pkg, sharedDirHandle);
+    await refreshAuditLogs();
+    showBanner(`Pacote exportado (${res.method}): ${res.fileName}`);
+  } catch (err) {
+    showBanner(err.message, true);
+  }
+});
+
+document.getElementById("fileImportPackage").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const result = await parseAndVerifyPackage(file);
+    if (result.conflict) {
+      pendingImport = result;
+      document.getElementById("diffDetails").textContent = result.diffSummary;
+      document.getElementById("diffModal").showModal();
+    } else {
+      const imported = await applyImportedPackage(result.pkg);
+      await refreshSavedCasesDropdown();
+      await loadCaseById(imported.id);
+      showBanner("Pacote importado e verificado com sucesso.");
+    }
+  } catch (err) {
+    showBanner(err.message, true);
+  } finally {
+    e.target.value = "";
+  }
+});
+
+document.getElementById("btnCancelImport").addEventListener("click", () => {
+  pendingImport = null;
+  document.getElementById("diffModal").close();
+});
+
+document.getElementById("btnConfirmMerge").addEventListener("click", async () => {
+  if (!pendingImport) return;
+  const imported = await applyImportedPackage(pendingImport.pkg, pendingImport.existingId);
+  pendingImport = null;
+  document.getElementById("diffModal").close();
+  await refreshSavedCasesDropdown();
+  await loadCaseById(imported.id);
+  showBanner("Registo local atualizado com o pacote importado.");
+});
+
+// Inicialização
+window.addEventListener("online", updateNetworkStatus);
+window.addEventListener("offline", updateNetworkStatus);
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+
+deviceBadge.textContent = `Posto: ${getOrCreateDeviceId()}`;
+updateNetworkStatus();
+createNewCaseState();
+refreshSavedCasesDropdown();

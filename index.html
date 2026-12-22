@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SecPolAI | Triagem Jurídico-Operacional GNR (SIOP-D)</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#14532d" />
+  <link rel="stylesheet" href="./src/ui/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge-gnr">GNR • SECÇÃO POLICIAL</span>
+      <h1>SecPolAI <small>Triagem Local-First SIOP-D</small></h1>
+    </div>
+
+    <div class="session-controls">
+      <span id="deviceBadge" class="chip" title="Identificador local deste posto">Posto: ---</span>
+      <span id="networkBadge" class="chip chip-ok">Online</span>
+
+      <div class="api-box">
+        <input type="password" id="apiKeyInput" placeholder="Gemini API Key (apenas memória)" autocomplete="off" />
+        <button id="btnClearKey" type="button" class="btn btn-ghost" title="Remover chave da memória">Limpar Key</button>
+      </div>
+
+      <select id="modelSelect" title="Modelo Gemini">
+        <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+        <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+      </select>
+    </div>
+  </header>
+
+  <nav class="toolbar">
+    <div class="toolbar-group">
+      <button id="btnNewCase" type="button" class="btn btn-primary">+ Novo Expediente</button>
+      <button id="btnLoadFixture" type="button" class="btn btn-secondary">Carregar Caso Exemplo</button>
+      <select id="savedCasesSelect" aria-label="Expedientes guardados localmente">
+        <option value="">-- Expedientes Locais (IndexedDB) --</option>
+      </select>
+    </div>
+
+    <div class="toolbar-group">
+      <button id="btnExportPackage" type="button" class="btn btn-secondary">Exportar Pacote (.secpol.json)</button>
+      <label class="btn btn-secondary file-label">
+        Importar Pacote
+        <input type="file" id="fileImportPackage" accept=".json,.secpol.json" hidden />
+      </label>
+      <button id="btnShareDir" type="button" class="btn btn-ghost" title="Selecionar pasta partilhada SMB (Chromium/Edge)">Pasta Rede</button>
+    </div>
+  </nav>
+
+  <div id="statusBanner" class="banner hidden" role="status"></div>
+
+  <main class="cockpit">
+    <!-- COLUNA 1: FONTE SIOP-D & CHECKLIST -->
+    <section class="panel" aria-label="Fonte SIOP-D e Dados Mínimos">
+      <div class="panel-header">
+        <h2>1. Entrada SIOP-D & Evidências</h2>
+        <span id="stateBadge" class="state-pill">INGESTAO_SIOP_D</span>
+      </div>
+
+      <div class="panel-body">
+        <div class="grid-2">
+          <label class="field">
+            <span>Ref. SIOP-D</span>
+            <input type="text" id="refSiopInput" placeholder="Ex.: E2067/2026" />
+          </label>
+          <label class="field">
+            <span>NUP / Registo Secção</span>
+            <input type="text" id="nupInput" placeholder="[inserir NUP/registo da Secção]" />
+          </label>
+        </div>
+
+        <div class="grid-3">
+          <label class="field">
+            <span>Data Receção</span>
+            <input type="date" id="dataRececaoInput" />
+          </label>
+          <label class="field">
+            <span>Fase Triagem</span>
+            <select id="faseTriagemSelect">
+              <option value="inicial">Inicial</option>
+              <option value="pos_complemento">Pós-Complemento</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Prazo (dias úteis)</span>
+            <input type="number" id="prazoDiasInput" value="10" min="1" max="60" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Assinatura da Secção (opcional)</span>
+          <input type="text" id="assinaturaInput" placeholder="Opcional (não inventar se omitida)" />
+        </label>
+
+        <label class="field">
+          <span>Conteúdo da Mensagem / Expediente</span>
+          <textarea id="emailBodyInput" rows="10" placeholder="Cole aqui o texto integral da participação ou resposta do denunciante..."></textarea>
+        </label>
+
+        <div class="evidence-box">
+          <div class="evidence-header">
+            <strong>Anexos & Integridade (SHA-256)</strong>
+            <label class="btn btn-small btn-secondary file-label">
+              + Anexo
+              <input type="file" id="evidenceFileInput" multiple hidden />
+            </label>
+          </div>
+          <ul id="evidenceList" class="evidence-list">
+            <li class="muted">Nenhum anexo associado.</li>
+          </ul>
+        </div>
+
+        <div class="actions-row">
+          <button id="btnSaveLocal" type="button" class="btn btn-secondary">Guardar Localmente</button>
+          <button id="btnAnalyze" type="button" class="btn btn-primary">Analisar Triagem (IA)</button>
+        </div>
+
+        <hr />
+        <h3>Checklist de Dados Mínimos</h3>
+        <div id="checklistContainer" class="checklist-container"></div>
+      </div>
+    </section>
+
+    <!-- COLUNA 2: PARECER TÉCNICO & RAMO OPERACIONAL -->
+    <section class="panel" aria-label="Parecer Técnico de Triagem">
+      <div class="panel-header">
+        <h2>2. Parecer Técnico & Decisão</h2>
+        <span id="confidenceBadge" class="chip">Confiança: ---</span>
+      </div>
+
+      <div class="panel-body">
+        <div class="card-summary">
+          <div class="kv">
+            <span class="k">Classificação:</span>
+            <strong id="outClassificacao">Aguarda análise</strong>
+          </div>
+          <div class="kv">
+            <span class="k">Natureza do Ilícito (Provisória):</span>
+            <strong id="outNatureza">---</strong>
+          </div>
+          <div class="kv">
+            <span class="k">Enquadramento Indiciário:</span>
+            <span id="outEnquadramento">---</span>
+          </div>
+        </div>
+
+        <div class="block">
+          <h3>Síntese Factual</h3>
+          <p id="outSintese" class="prose-box muted">Sem parecer gerado.</p>
+        </div>
+
+        <div class="block">
+          <h3>Riscos Processuais e Prazos</h3>
+          <ul id="outRiscos" class="bullet-list">
+            <li class="muted">Nenhum risco assinalado.</li>
+          </ul>
+        </div>
+
+        <div class="block">
+          <h3>Ramo Operacional (Fluxo SIOP-D)</h3>
+          <select id="ramoDecisaoSelect" class="full-select">
+            <option value="pedido_dados">1. Pedido de Dados Complementares (E-mail)</option>
+            <option value="elaborar_auto">2. Elaborar Auto de Notícia</option>
+            <option value="encaminhamento">3. Encaminhamento Outras Entidades (Ofício)</option>
+            <option value="arquivamento">4. Arquivamento sem Procedimento</option>
+          </select>
+        </div>
+
+        <div class="block">
+          <h3>Relatório Completo (Markdown)</h3>
+          <pre id="outFullMarkdown" class="markdown-preview">O relatório estruturado aparecerá aqui após execução.</pre>
+        </div>
+
+        <div class="block">
+          <h3>Registo de Auditoria Local (Sem PII)</h3>
+          <ul id="auditLogList" class="audit-list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- COLUNA 3: EDITOR DE MINUTAS & GUARDRAILS -->
+    <section class="panel" aria-label="Editor de Minutas e Guardrails">
+      <div class="panel-header">
+        <h2>3. Minutas & Guardrails</h2>
+        <span id="guardrailStatusBadge" class="chip">Sem texto</span>
+      </div>
+
+      <div class="panel-body" id="draftsEditorContainer"></div>
+    </section>
+  </main>
+
+  <!-- MODAL DE DIFF NA IMPORTAÇÃO -->
+  <dialog id="diffModal" class="modal">
+    <div class="modal-content">
+      <h3>Conflito Detetado na Importação (.secpol.json)</h3>
+      <p>Já existe um expediente local com a mesma referência SIOP-D. Reveja as diferenças antes de aplicar:</p>
+      <pre id="diffDetails" class="diff-box"></pre>
+      <div class="modal-actions">
+        <button id="btnCancelImport" type="button" class="btn btn-secondary">Cancelar</button>
+        <button id="btnConfirmMerge" type="button" class="btn btn-primary">Importar e Atualizar Registo Local</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

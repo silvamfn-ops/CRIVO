@@ -1,0 +1,17 @@
+{
+  "name": "SecPolAI - Triagem Jurídico-Operacional GNR",
+  "short_name": "SecPolAI",
+  "description": "PWA Local-First de análise e tratamento de queixas digitais (SIOP-D / GNR)",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#14532d",
+  "lang": "pt-PT",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='24' fill='%2314532d'/%3E%3Ctext x='64' y='78' font-family='sans-serif' font-size='54' font-weight='bold' fill='%23ffffff' text-anchor='middle'%3ESP%3C/text%3E%3C/svg%3E",
+      "sizes": "128x128",
+      "type": "image/svg+xml"
+    }
+  ]
+}
