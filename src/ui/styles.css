@@ -89,8 +89,53 @@ body {
   height: calc(100vh - 98px);
 }
 
-@media (max-width: 1180px) {
-  .cockpit { grid-template-columns: 1fr; height: auto; }
+/* Deteção automática de monitor vertical (portrait) ou largura reduzida */
+@media (orientation: portrait), (max-width: 1220px) {
+  body:not(.layout-horizontal) .cockpit {
+    grid-template-columns: 1fr;
+    height: auto;
+    max-width: 100%;
+  }
+  body:not(.layout-horizontal) .panel {
+    overflow: visible;
+  }
+  body:not(.layout-horizontal) .panel-body {
+    overflow-y: visible;
+  }
+}
+
+/* Forçar vista vertical empilhada manualmente */
+body.layout-vertical .cockpit {
+  grid-template-columns: 1fr;
+  height: auto;
+}
+body.layout-vertical .panel {
+  overflow: visible;
+}
+body.layout-vertical .panel-body {
+  overflow-y: visible;
+}
+
+/* Secções recolhíveis para poupar espaço na vista vertical */
+.panel.is-collapsed .panel-body {
+  display: none;
+}
+.panel-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn-collapse {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 2px 7px;
+  font-size: 12px;
+  color: var(--text);
+}
+.btn-collapse:hover {
+  background: var(--secondary);
 }
 
 .panel {
@@ -258,3 +303,10 @@ body {
 .modal-content { padding: 18px; }
 .diff-box { background: #0f172a; color: #e2e8f0; padding: 10px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+@media (orientation: portrait) and (max-width: 1120px) {
+  .topbar { padding: 8px 12px; }
+  .toolbar { padding: 8px 12px; }
+  .cockpit { padding: 10px; gap: 10px; }
+  .draft-textarea { rows: 14; min-height: 240px; }
+}

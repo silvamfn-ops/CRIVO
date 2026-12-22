@@ -428,6 +428,45 @@ document.getElementById("btnConfirmMerge").addEventListener("click", async () =>
   showBanner("Registo local atualizado com o pacote importado.");
 });
 
+
+// Gestão de orientação e vista vertical/horizontal
+const btnLayoutMode = document.getElementById("btnLayoutMode");
+const LAYOUT_MODES = ["auto", "vertical", "horizontal"];
+const LAYOUT_LABELS = {
+  auto: "Vista: Auto",
+  vertical: "Vista: Vertical (Empilhada)",
+  horizontal: "Vista: 3 Colunas"
+};
+
+function applyLayoutMode(mode) {
+  document.body.classList.remove("layout-vertical", "layout-horizontal");
+  if (mode === "vertical") document.body.classList.add("layout-vertical");
+  if (mode === "horizontal") document.body.classList.add("layout-horizontal");
+  localStorage.setItem("secpolai_layout_mode", mode);
+  if (btnLayoutMode) {
+    btnLayoutMode.textContent = LAYOUT_LABELS[mode] || "Vista: Auto";
+  }
+}
+
+if (btnLayoutMode) {
+  const savedMode = localStorage.getItem("secpolai_layout_mode") || "auto";
+  applyLayoutMode(savedMode);
+  btnLayoutMode.addEventListener("click", () => {
+    const current = localStorage.getItem("secpolai_layout_mode") || "auto";
+    const next = LAYOUT_MODES[(LAYOUT_MODES.indexOf(current) + 1) % LAYOUT_MODES.length];
+    applyLayoutMode(next);
+  });
+}
+
+document.querySelectorAll(".btn-collapse").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const panel = btn.closest(".panel");
+    if (!panel) return;
+    const collapsed = panel.classList.toggle("is-collapsed");
+    btn.textContent = collapsed ? "▸" : "▾";
+  });
+});
+
 // Inicialização
 window.addEventListener("online", updateNetworkStatus);
 window.addEventListener("offline", updateNetworkStatus);
