@@ -1530,3 +1530,15 @@ body.sidebar-collapsed .user-switcher-box {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.mp-dispatch-box {
+  border: 1px dashed #0f766e;
+  background: rgba(15, 118, 110, 0.06);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+.mp-dispatch-box.is-dragover {
+  background: rgba(15, 118, 110, 0.14);
+  border-style: solid;
+}

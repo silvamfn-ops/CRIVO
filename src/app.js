@@ -59,6 +59,7 @@ const STORAGE_KEYS = {
 let currentCaseId = null;
 let currentChecklist = getDefaultChecklist();
 let currentEvidences = [];
+let currentDispatchProof = null;
 let sharedDirHandle = null;
 let pendingImport = null;
 let currentNetworkMeta = { folder: null, fileName: null, loadedRemoteUpdatedAt: null };
@@ -355,6 +356,13 @@ function createNewCaseState() {
   currentCaseId = `exp-${Date.now()}`;
   currentChecklist = getDefaultChecklist();
   currentEvidences = [];
+  currentDispatchProof = null;
+  const mpRec = document.getElementById("mpRecipientInput");
+  const mpSent = document.getElementById("mpSentAtInput");
+  if (mpRec) mpRec.value = "";
+  if (mpSent) mpSent.value = "";
+  renderDispatchProofUI();
+  updateDispatchBoxVisibility();
   currentNetworkMeta = { folder: null, fileName: null, loadedRemoteUpdatedAt: null };
 
   const today = new Date().toISOString().slice(0, 10);
@@ -606,6 +614,80 @@ async function refreshAuditLogs() {
     .join("");
 }
 
+function updateDispatchBoxVisibility() {
+  const box = document.getElementById("mpDispatchBox");
+  if (!box) return;
+  const isEnc = ramoDecisaoSelect?.value === "encaminhamento" || stateBadge?.textContent === "ENCAMINHAMENTO";
+  box.classList.toggle("hidden", !isEnc);
+}
+
+function renderDispatchProofUI() {
+  const statusEl = document.getElementById("mpDispatchStatus");
+  if (!statusEl) return;
+  if (!currentDispatchProof) {
+    statusEl.className = "muted";
+    statusEl.textContent = "Antes de guardar em Reencaminhado, anexe ou arraste o ficheiro do e-mail enviado para o gravar na pasta do caso.";
+    return;
+  }
+  statusEl.className = "";
+  statusEl.innerHTML = `Comprovativo pronto: <strong>${currentDispatchProof.nome}</strong> — SHA-256: <code>${currentDispatchProof.sha256.slice(0, 16)}…</code>`;
+}
+
+async function attachDispatchProofFile(file) {
+  if (!file) return;
+  const buffer = await file.arrayBuffer();
+  const sha256 = await sha256HexFromBuffer(buffer);
+  const recipient = (document.getElementById("mpRecipientInput")?.value || "").trim();
+  const sentAt = document.getElementById("mpSentAtInput")?.value || new Date().toISOString();
+
+  currentDispatchProof = {
+    file,
+    nome: file.name,
+    mime: file.type || "message/rfc822",
+    tamanho_bytes: file.size,
+    sha256,
+    destinatario: recipient,
+    data_envio: sentAt
+  };
+
+  if (!dataEnvioEmailInput.value) {
+    dataEnvioEmailInput.value = sentAt.slice(0, 10);
+  }
+
+  const idx = currentEvidences.findIndex((ev) => ev.categoria === "comprovativo_envio_mp");
+  const evRecord = {
+    id: idx >= 0 ? currentEvidences[idx].id : `ev-mp-${Date.now()}`,
+    nome: file.name,
+    mime: currentDispatchProof.mime,
+    tamanho_bytes: file.size,
+    sha256,
+    categoria: "comprovativo_envio_mp"
+  };
+  if (idx >= 0) currentEvidences[idx] = evRecord;
+  else currentEvidences.push(evRecord);
+
+  renderEvidences();
+  renderDispatchProofUI();
+  showBanner(`Comprovativo de envio anexado: ${file.name}`);
+}
+
+async function confirmDispatchProofIfNeeded(targetState) {
+  if (targetState !== "ENCAMINHAMENTO") return true;
+  if (currentDispatchProof || currentEvidences.some((e) => e.categoria === "comprovativo_envio_mp")) {
+    return true;
+  }
+  const proceed = window.confirm(
+    "Este caso vai para Reencaminhado (Ministério Público), mas ainda não anexou o ficheiro do e-mail enviado (.eml/.msg/.pdf). Deseja guardar mesmo assim?"
+  );
+  if (!proceed) {
+    updateDispatchBoxVisibility();
+    document.getElementById("mpDispatchBox")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    return false;
+  }
+  await appendAuditLog(currentCaseId, "ENVIO_MP_SEM_COMPROVATIVO", "Guardado em ENCAMINHAMENTO sem ficheiro de comprovativo anexado.", getActiveUser());
+  return true;
+}
+
 function validateRequiredFileDoc() {
   const val = (nupInput?.value || "").trim();
   if (!val) {
@@ -648,6 +730,14 @@ async function saveCurrentCase(estadoOverride = null, syncNetwork = true) {
     texto_expediente: emailBodyInput.value,
     ramo_decisao: ramo,
     estado: mappedState,
+    encaminhamento_mp: currentDispatchProof
+      ? {
+          ficheiro_nome: currentDispatchProof.nome,
+          sha256: currentDispatchProof.sha256,
+          destinatario: (document.getElementById("mpRecipientInput")?.value || currentDispatchProof.destinatario || "").trim(),
+          data_envio: document.getElementById("mpSentAtInput")?.value || currentDispatchProof.data_envio || new Date().toISOString()
+        }
+      : null,
     network_folder: currentNetworkMeta.folder,
     network_file_name: currentNetworkMeta.fileName,
     updated_at: new Date().toISOString()
@@ -678,7 +768,8 @@ async function saveCurrentCase(estadoOverride = null, syncNetwork = true) {
     pkg.expediente._loaded_remote_updated_at = currentNetworkMeta.loadedRemoteUpdatedAt;
     const syncRes = await syncCaseToNetworkFolder(sharedDirHandle, pkg, {
       previousFolder: currentNetworkMeta.folder,
-      previousFileName: currentNetworkMeta.fileName
+      previousFileName: currentNetworkMeta.fileName,
+      dispatchProofFile: currentDispatchProof?.file || null
     });
 
     if (syncRes.conflict) {
@@ -977,6 +1068,10 @@ document.getElementById("evidenceFileInput").addEventListener("change", async (e
 
 document.getElementById("btnSaveLocal").addEventListener("click", async () => {
   if (!validateRequiredFileDoc()) return;
+  const targetState = stateBadge.textContent && stateBadge.textContent !== "INGESTAO_SIOP_D"
+    ? stateBadge.textContent
+    : (RAMO_TO_STATE[ramoDecisaoSelect.value] || "AGUARDA_RESPOSTA_EMAIL");
+  if (!(await confirmDispatchProofIfNeeded(targetState))) return;
   const saved = await saveCurrentCase(null, true);
   const netMsg = sharedDirHandle ? ` e sincronizado na rede (${mapStateToFolderInfo(saved.estado).folder})` : " localmente";
   showBanner(`Expediente guardado${netMsg}.`);
@@ -1070,6 +1165,7 @@ ramoDecisaoSelect.addEventListener("change", async () => {
   const ramo = ramoDecisaoSelect.value;
   const nextState = RAMO_TO_STATE[ramo] || "AGUARDA_RESPOSTA_EMAIL";
   stateBadge.textContent = nextState;
+  updateDispatchBoxVisibility();
   draftsEditor.activeTab = RAMO_TO_TAB[ramo] || "email";
   draftsEditor.render();
   syncTopbarKpis();
@@ -1330,6 +1426,37 @@ if (btnListModels) {
   });
 }
 
+
+document.getElementById("mpDispatchFileInput")?.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (file) await attachDispatchProofFile(file);
+  e.target.value = "";
+});
+
+const mpDispatchBox = document.getElementById("mpDispatchBox");
+if (mpDispatchBox) {
+  ["dragenter", "dragover"].forEach((evt) => {
+    mpDispatchBox.addEventListener(evt, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      mpDispatchBox.classList.add("is-dragover");
+    });
+  });
+  ["dragleave", "dragend"].forEach((evt) => {
+    mpDispatchBox.addEventListener(evt, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      mpDispatchBox.classList.remove("is-dragover");
+    });
+  });
+  mpDispatchBox.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    mpDispatchBox.classList.remove("is-dragover");
+    const file = e.dataTransfer?.files?.[0];
+    if (file) await attachDispatchProofFile(file);
+  });
+}
 
 // --- CONTROLOS DA ÁRVORE ESTILO WINDOWS ---
 document.getElementById("btnExpandAllTree")?.addEventListener("click", async () => {

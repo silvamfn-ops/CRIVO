@@ -214,6 +214,29 @@
               </div>
             </div>
 
+            <div id="mpDispatchBox" class="mp-dispatch-box hidden" aria-label="Comprovativo de Envio ao Ministério Público">
+              <div class="evidence-header">
+                <strong>Encaminhamento MP — Ficheiro do E-mail Enviado</strong>
+                <label class="btn btn-small btn-accent file-label">
+                  + Anexar .eml/.msg/.pdf
+                  <input type="file" id="mpDispatchFileInput" accept=".eml,.msg,.pdf,.txt" hidden />
+                </label>
+              </div>
+              <div class="grid-2" style="margin-top:8px;">
+                <label class="field">
+                  <span>Destinatário (MP)</span>
+                  <input type="text" id="mpRecipientInput" placeholder="Ex.: pgr / dciap / mp@..." />
+                </label>
+                <label class="field">
+                  <span>Data/Hora Envio (opcional)</span>
+                  <input type="datetime-local" id="mpSentAtInput" />
+                </label>
+              </div>
+              <div id="mpDispatchStatus" class="muted" style="font-size:12px;">
+                Antes de guardar em Reencaminhado, anexe ou arraste o ficheiro do e-mail enviado para o gravar na pasta do caso.
+              </div>
+            </div>
+
             <div class="evidence-box">
               <div class="evidence-header">
                 <strong>Anexos & Integridade (SHA-256)</strong>

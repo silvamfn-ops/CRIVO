@@ -162,7 +162,7 @@ function sanitizeFileName(raw) {
 }
 
 export async function syncCaseToNetworkFolder(rootHandle, pkg, options = {}) {
-  const { previousFolder = null, previousFileName = null, forceOverwrite = false } = options;
+  const { previousFolder = null, previousFileName = null, forceOverwrite = false, dispatchProofFile = null } = options;
   const subHandles = await ensureNetworkSubfolders(rootHandle);
 
   const exp = pkg.expediente || {};
@@ -208,9 +208,25 @@ export async function syncCaseToNetworkFolder(rootHandle, pkg, options = {}) {
   updatedPkg.package_sha256 = await sha256HexFromString(payload);
   const finalJson = JSON.stringify(updatedPkg, null, 2);
 
+  let proofFileName = exp.encaminhamento_mp?.ficheiro_rede || null;
+  if (dispatchProofFile) {
+    const extMatch = (dispatchProofFile.name || "").match(/(\.[a-zA-Z0-9]{1,8})$/);
+    const ext = extMatch ? extMatch[1].toLowerCase() : ".eml";
+    proofFileName = `${baseId}__${sanitizeFileName(exp.id)}_envio_MP${ext}`;
+    const pfh = await targetDir.getFileHandle(proofFileName, { create: true });
+    const pwr = await pfh.createWritable();
+    await pwr.write(await dispatchProofFile.arrayBuffer());
+    await pwr.close();
+    updatedPkg.network_location.proofFileName = proofFileName;
+    if (updatedPkg.expediente?.encaminhamento_mp) {
+      updatedPkg.expediente.encaminhamento_mp.ficheiro_rede = proofFileName;
+    }
+  }
+  const finalJsonWithProof = JSON.stringify(updatedPkg, null, 2);
+
   const fh = await targetDir.getFileHandle(fileName, { create: true });
   const writable = await fh.createWritable();
-  await writable.write(finalJson);
+  await writable.write(finalJsonWithProof);
   await writable.close();
 
   if (previousFolder && previousFileName && (previousFolder !== folderInfo.folder || previousFileName !== fileName)) {
