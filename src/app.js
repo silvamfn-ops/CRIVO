@@ -14,6 +14,18 @@ import {
   parseAndVerifyPackage,
   applyImportedPackage
 } from "./storage/share-package.js";
+import {
+  STATE_FOLDERS,
+  mapStateToFolderInfo,
+  addBusinessDaysISO,
+  remainingBusinessDays,
+  saveNetworkDirHandle,
+  loadSavedNetworkDirHandle,
+  verifyDirPermission,
+  syncCaseToNetworkFolder,
+  rebuildNetworkIndex,
+  readPackageFromNetworkLocation
+} from "./storage/network-tree.js";
 import { analyzeExpediente, listAvailableModels } from "./ai/gemini-client.js";
 import { getDefaultChecklist, renderChecklist } from "./ui/checklist.js";
 import { DraftsEditor } from "./ui/drafts-editor.js";
@@ -38,19 +50,24 @@ let currentChecklist = getDefaultChecklist();
 let currentEvidences = [];
 let sharedDirHandle = null;
 let pendingImport = null;
+let currentNetworkMeta = { folder: null, fileName: null, loadedRemoteUpdatedAt: null };
+const collapsedGroups = new Set();
 
 const deviceBadge = document.getElementById("deviceBadge");
 const networkBadge = document.getElementById("networkBadge");
+const networkFolderStatus = document.getElementById("networkFolderStatus");
+const caseTreeContainer = document.getElementById("caseTreeContainer");
 const apiKeyInput = document.getElementById("apiKeyInput");
 const modelSelect = document.getElementById("modelSelect");
 const statusBanner = document.getElementById("statusBanner");
-const savedCasesSelect = document.getElementById("savedCasesSelect");
 
 const refSiopInput = document.getElementById("refSiopInput");
 const nupInput = document.getElementById("nupInput");
 const dataRececaoInput = document.getElementById("dataRececaoInput");
 const faseTriagemSelect = document.getElementById("faseTriagemSelect");
 const prazoDiasInput = document.getElementById("prazoDiasInput");
+const dataEnvioEmailInput = document.getElementById("dataEnvioEmailInput");
+const dataLimiteInput = document.getElementById("dataLimiteInput");
 const assinaturaInput = document.getElementById("assinaturaInput");
 const emailBodyInput = document.getElementById("emailBodyInput");
 const evidenceList = document.getElementById("evidenceList");
@@ -91,10 +108,32 @@ function updateNetworkStatus() {
   }
 }
 
+function updateNetworkFolderBadge(connected, label = "") {
+  if (!networkFolderStatus) return;
+  if (connected) {
+    networkFolderStatus.textContent = `Rede ligada: ${label}`;
+    networkFolderStatus.className = "net-folder-pill";
+    networkFolderStatus.title = "Sincronização ativa com subpastas na pasta de rede";
+  } else {
+    networkFolderStatus.textContent = label || "Rede: Clique para ligar pasta";
+    networkFolderStatus.className = "net-folder-pill warn";
+    networkFolderStatus.title = "Clique para ligar ou reautorizar a pasta partilhada da rede";
+  }
+}
+
+function recalculateDeadlineIfNeeded(force = false) {
+  const days = Number(prazoDiasInput.value) || 10;
+  const baseDate = dataEnvioEmailInput.value || dataRececaoInput.value || new Date().toISOString().slice(0, 10);
+  if (force || !dataLimiteInput.value) {
+    dataLimiteInput.value = addBusinessDaysISO(baseDate, days);
+  }
+  syncTopbarKpis();
+}
+
 function syncTopbarKpis() {
   const kpiChk = document.getElementById("kpiChecklist");
   const kpiConf = document.getElementById("kpiConfidence");
-  const kpiGuard = document.getElementById("kpiGuardrails");
+  const kpiDeadline = document.getElementById("kpiDeadline");
   if (kpiChk) {
     const total = currentChecklist.length || 6;
     const done = currentChecklist.filter((i) => i.presente).length;
@@ -103,9 +142,20 @@ function syncTopbarKpis() {
   if (kpiConf) {
     kpiConf.textContent = (confidenceBadge.textContent || "Confiança: ---").replace("Confiança: ", "");
   }
-  if (kpiGuard) {
-    const badge = document.getElementById("guardrailStatusBadge");
-    kpiGuard.textContent = badge ? badge.textContent : "---";
+  if (kpiDeadline) {
+    const estado = stateBadge.textContent || "";
+    if (estado === "AGUARDA_RESPOSTA_EMAIL" && dataLimiteInput.value) {
+      const rem = remainingBusinessDays(dataLimiteInput.value);
+      if (rem === null) {
+        kpiDeadline.textContent = dataLimiteInput.value;
+      } else if (rem < 0) {
+        kpiDeadline.textContent = `Expirado (${Math.abs(rem)} d.u.)`;
+      } else {
+        kpiDeadline.textContent = `${rem} d.u. (${dataLimiteInput.value.slice(5)})`;
+      }
+    } else {
+      kpiDeadline.textContent = "---";
+    }
   }
 }
 
@@ -113,14 +163,19 @@ function createNewCaseState() {
   currentCaseId = `exp-${Date.now()}`;
   currentChecklist = getDefaultChecklist();
   currentEvidences = [];
+  currentNetworkMeta = { folder: null, fileName: null, loadedRemoteUpdatedAt: null };
 
+  const today = new Date().toISOString().slice(0, 10);
   refSiopInput.value = "";
   nupInput.value = "";
-  dataRececaoInput.value = new Date().toISOString().slice(0, 10);
+  dataRececaoInput.value = today;
   faseTriagemSelect.value = "inicial";
   prazoDiasInput.value = "10";
+  dataEnvioEmailInput.value = "";
+  dataLimiteInput.value = addBusinessDaysISO(today, 10);
   assinaturaInput.value = "";
   emailBodyInput.value = "";
+  ramoDecisaoSelect.value = "pedido_dados";
   stateBadge.textContent = "INGESTAO_SIOP_D";
 
   outClassificacao.textContent = "Aguarda análise";
@@ -156,17 +211,157 @@ function refreshChecklist() {
   });
 }
 
-async function refreshSavedCasesDropdown() {
-  const cases = await getAllRecords("expedientes");
-  cases.sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
-  savedCasesSelect.innerHTML = '<option value="">-- IndexedDB --</option>';
-  cases.forEach((c) => {
-    const opt = document.createElement("option");
-    opt.value = c.id;
-    opt.textContent = `${c.ref_siop_d || c.id} [${c.estado}] (${c.fase_triagem})`;
-    if (c.id === currentCaseId) opt.selected = true;
-    savedCasesSelect.appendChild(opt);
-  });
+function normalizeStateForTree(rawEstado, ramoDecisao) {
+  if (STATE_FOLDERS.some((s) => s.state === rawEstado)) return rawEstado;
+  if (ramoDecisao && RAMO_TO_STATE[ramoDecisao]) return RAMO_TO_STATE[ramoDecisao];
+  return "AGUARDA_RESPOSTA_EMAIL";
+}
+
+async function refreshCaseTree() {
+  let entries = [];
+
+  if (sharedDirHandle && (await verifyDirPermission(sharedDirHandle, false))) {
+    entries = await rebuildNetworkIndex(sharedDirHandle);
+    // Sincronizar metadados da árvore de rede para o cache local IndexedDB
+    for (const item of entries) {
+      const localExisting = await getRecord("expedientes", item.id);
+      if (!localExisting || (item.updated_at && item.updated_at > (localExisting.updated_at || ""))) {
+        try {
+          const pkg = await readPackageFromNetworkLocation(sharedDirHandle, item.folder, item.fileName);
+          await applyImportedPackage(pkg, localExisting ? localExisting.id : null);
+        } catch {
+          // Continuar mesmo se um ficheiro estiver bloqueado
+        }
+      }
+    }
+  } else {
+    const localCases = await getAllRecords("expedientes");
+    entries = localCases.map((c) => {
+      const st = normalizeStateForTree(c.estado, c.ramo_decisao);
+      const fInfo = mapStateToFolderInfo(st);
+      return {
+        id: c.id,
+        ref_siop_d: c.ref_siop_d || c.id,
+        nup_registo: c.nup_registo || "",
+        data_rececao: c.data_rececao || "",
+        data_envio_email: c.data_envio_email || "",
+        data_limite_resposta: c.data_limite_resposta || "",
+        prazo_dias_uteis: c.prazo_dias_uteis || 10,
+        estado: st,
+        folder: fInfo.folder,
+        fileName: c.network_file_name || null,
+        updated_at: c.updated_at || ""
+      };
+    });
+    entries.sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
+  }
+
+  renderCaseTree(entries);
+}
+
+function renderCaseTree(entries) {
+  if (!caseTreeContainer) return;
+  caseTreeContainer.innerHTML = "";
+
+  for (const group of STATE_FOLDERS) {
+    const groupItems = entries.filter((e) => e.estado === group.state);
+    const groupEl = document.createElement("div");
+    groupEl.className = `tree-group ${collapsedGroups.has(group.state) ? "is-collapsed" : ""}`;
+
+    const headerBtn = document.createElement("button");
+    headerBtn.type = "button";
+    headerBtn.className = "tree-group-header";
+    headerBtn.innerHTML = `
+      <span class="tree-group-title">
+        <span>${collapsedGroups.has(group.state) ? "▸" : "▾"}</span>
+        <span>${group.label}</span>
+      </span>
+      <span class="tree-count">${groupItems.length}</span>
+    `;
+    headerBtn.addEventListener("click", () => {
+      if (collapsedGroups.has(group.state)) {
+        collapsedGroups.delete(group.state);
+      } else {
+        collapsedGroups.add(group.state);
+      }
+      renderCaseTree(entries);
+    });
+
+    const childrenEl = document.createElement("div");
+    childrenEl.className = "tree-children";
+
+    if (!groupItems.length) {
+      childrenEl.innerHTML = `<div class="tree-empty">Sem expedientes</div>`;
+    } else {
+      for (const item of groupItems) {
+        const leafBtn = document.createElement("button");
+        leafBtn.type = "button";
+        leafBtn.className = `tree-leaf ${item.id === currentCaseId ? "active" : ""}`;
+
+        let slaBadgeHtml = "";
+        if (group.state === "AGUARDA_RESPOSTA_EMAIL" && item.data_limite_resposta) {
+          const rem = remainingBusinessDays(item.data_limite_resposta);
+          if (rem !== null) {
+            if (rem < 0) {
+              slaBadgeHtml = `<span class="sla-badge sla-exp">-${Math.abs(rem)}d</span>`;
+            } else if (rem <= 2) {
+              slaBadgeHtml = `<span class="sla-badge sla-warn">${rem}d</span>`;
+            } else {
+              slaBadgeHtml = `<span class="sla-badge sla-ok">${rem}d</span>`;
+            }
+          }
+        }
+
+        const subDate = item.data_limite_resposta && group.state === "AGUARDA_RESPOSTA_EMAIL"
+          ? `Limite: ${item.data_limite_resposta}`
+          : (item.data_rececao || "");
+
+        leafBtn.innerHTML = `
+          <div class="tree-leaf-top">
+            <span class="tree-leaf-ref">${item.ref_siop_d || item.id}</span>
+            ${slaBadgeHtml}
+          </div>
+          <div class="tree-leaf-meta">
+            <span>${item.nup_registo || "Sem NUP"}</span>
+            <span>${subDate}</span>
+          </div>
+        `;
+
+        leafBtn.addEventListener("click", async () => {
+          await openCaseFromTree(item);
+        });
+
+        childrenEl.appendChild(leafBtn);
+      }
+    }
+
+    groupEl.appendChild(headerBtn);
+    groupEl.appendChild(childrenEl);
+    caseTreeContainer.appendChild(groupEl);
+  }
+}
+
+async function openCaseFromTree(item) {
+  if (sharedDirHandle && item.folder && item.fileName && (await verifyDirPermission(sharedDirHandle, false))) {
+    try {
+      const pkg = await readPackageFromNetworkLocation(sharedDirHandle, item.folder, item.fileName);
+      const existing = await getRecord("expedientes", item.id);
+      await applyImportedPackage(pkg, existing ? existing.id : null);
+      await loadCaseById(item.id);
+      currentNetworkMeta = {
+        folder: item.folder,
+        fileName: item.fileName,
+        loadedRemoteUpdatedAt: pkg?.expediente?.updated_at || item.updated_at
+      };
+      showBanner(`Expediente carregado da rede (${item.folder}).`);
+      await refreshCaseTree();
+      return;
+    } catch (err) {
+      showBanner(`Aviso ao ler da rede (${err.message}); a abrir cópia local.`, true);
+    }
+  }
+  await loadCaseById(item.id);
+  await refreshCaseTree();
 }
 
 async function refreshAuditLogs() {
@@ -178,9 +373,20 @@ async function refreshAuditLogs() {
     .join("");
 }
 
-async function saveCurrentCase(estadoOverride = null) {
+async function saveCurrentCase(estadoOverride = null, syncNetwork = true) {
   const ramo = ramoDecisaoSelect.value;
-  const estado = estadoOverride || stateBadge.textContent || "INGESTAO_SIOP_D";
+  const mappedState = estadoOverride || (stateBadge.textContent && stateBadge.textContent !== "INGESTAO_SIOP_D" ? stateBadge.textContent : RAMO_TO_STATE[ramo]);
+
+  if (mappedState === "AGUARDA_RESPOSTA_EMAIL") {
+    if (!dataEnvioEmailInput.value) {
+      dataEnvioEmailInput.value = new Date().toISOString().slice(0, 10);
+    }
+    if (!dataLimiteInput.value) {
+      dataLimiteInput.value = addBusinessDaysISO(dataEnvioEmailInput.value, Number(prazoDiasInput.value) || 10);
+    }
+  }
+
+  stateBadge.textContent = mappedState;
 
   const expRecord = {
     id: currentCaseId,
@@ -189,10 +395,14 @@ async function saveCurrentCase(estadoOverride = null) {
     data_rececao: dataRececaoInput.value,
     fase_triagem: faseTriagemSelect.value,
     prazo_dias_uteis: Number(prazoDiasInput.value) || 10,
+    data_envio_email: dataEnvioEmailInput.value,
+    data_limite_resposta: dataLimiteInput.value,
     assinatura_seccao: assinaturaInput.value.trim(),
     texto_expediente: emailBodyInput.value,
     ramo_decisao: ramo,
-    estado,
+    estado: mappedState,
+    network_folder: currentNetworkMeta.folder,
+    network_file_name: currentNetworkMeta.fileName,
     updated_at: new Date().toISOString()
   };
 
@@ -214,8 +424,45 @@ async function saveCurrentCase(estadoOverride = null) {
     ...drafts
   });
 
-  await appendAuditLog(currentCaseId, "GUARDADO_LOCAL", `Estado: ${estado} | Fase: ${expRecord.fase_triagem}`);
-  await refreshSavedCasesDropdown();
+  await appendAuditLog(currentCaseId, "GUARDADO", `Estado: ${mappedState} | Limite: ${expRecord.data_limite_resposta || "-"}`);
+
+  if (syncNetwork && sharedDirHandle && (await verifyDirPermission(sharedDirHandle, false))) {
+    const pkg = await buildCasePackage(currentCaseId);
+    pkg.expediente._loaded_remote_updated_at = currentNetworkMeta.loadedRemoteUpdatedAt;
+    const syncRes = await syncCaseToNetworkFolder(sharedDirHandle, pkg, {
+      previousFolder: currentNetworkMeta.folder,
+      previousFileName: currentNetworkMeta.fileName
+    });
+
+    if (syncRes.conflict) {
+      const overwrite = window.confirm(
+        `Conflito na pasta de rede (${syncRes.folder}/${syncRes.fileName}): este expediente foi atualizado por ${syncRes.remoteDevice} em ${syncRes.remoteUpdated}. Deseja sobrepor com a sua versão?`
+      );
+      if (overwrite) {
+        const forced = await syncCaseToNetworkFolder(sharedDirHandle, pkg, {
+          previousFolder: currentNetworkMeta.folder,
+          previousFileName: currentNetworkMeta.fileName,
+          forceOverwrite: true
+        });
+        currentNetworkMeta = {
+          folder: forced.folder,
+          fileName: forced.fileName,
+          loadedRemoteUpdatedAt: expRecord.updated_at
+        };
+      }
+    } else {
+      currentNetworkMeta = {
+        folder: syncRes.folder,
+        fileName: syncRes.fileName,
+        loadedRemoteUpdatedAt: expRecord.updated_at
+      };
+      expRecord.network_folder = syncRes.folder;
+      expRecord.network_file_name = syncRes.fileName;
+      await putRecord("expedientes", expRecord);
+    }
+  }
+
+  await refreshCaseTree();
   await refreshAuditLogs();
   syncTopbarKpis();
   return expRecord;
@@ -231,10 +478,18 @@ async function loadCaseById(id) {
   dataRececaoInput.value = exp.data_rececao || "";
   faseTriagemSelect.value = exp.fase_triagem || "inicial";
   prazoDiasInput.value = exp.prazo_dias_uteis || 10;
+  dataEnvioEmailInput.value = exp.data_envio_email || "";
+  dataLimiteInput.value = exp.data_limite_resposta || "";
   assinaturaInput.value = exp.assinatura_seccao || "";
   emailBodyInput.value = exp.texto_expediente || "";
   stateBadge.textContent = exp.estado || "INGESTAO_SIOP_D";
   if (exp.ramo_decisao) ramoDecisaoSelect.value = exp.ramo_decisao;
+
+  currentNetworkMeta = {
+    folder: exp.network_folder || mapStateToFolderInfo(exp.estado).folder,
+    fileName: exp.network_file_name || null,
+    loadedRemoteUpdatedAt: exp.updated_at || null
+  };
 
   const chk = await getRecord("checklists", `chk-${id}`);
   currentChecklist = chk?.items || getDefaultChecklist();
@@ -246,6 +501,14 @@ async function loadCaseById(id) {
   const parecer = await getRecord("pareceres", `par-${id}`);
   if (parecer) {
     applyParecerToUI(parecer.structured, parecer.markdownReport);
+  } else {
+    outClassificacao.textContent = "Aguarda análise";
+    outNatureza.textContent = "---";
+    outEnquadramento.textContent = "---";
+    confidenceBadge.textContent = "Confiança: ---";
+    outSintese.textContent = "Sem parecer gerado.";
+    outRiscos.innerHTML = '<li class="muted">Nenhum risco assinalado.</li>';
+    outFullMarkdown.textContent = "O relatório estruturado aparecerá aqui após execução.";
   }
 
   const minutas = await getRecord("minutas", `min-${id}`);
@@ -296,9 +559,10 @@ document.getElementById("btnClearKey").addEventListener("click", () => {
   showBanner("Chave API removida da memória.");
 });
 
-document.getElementById("btnNewCase").addEventListener("click", () => {
+document.getElementById("btnNewCase").addEventListener("click", async () => {
   createNewCaseState();
-  showBanner("Novo expediente iniciado localmente.");
+  await refreshCaseTree();
+  showBanner("Novo expediente iniciado.");
 });
 
 document.getElementById("btnLoadFixture").addEventListener("click", async () => {
@@ -310,14 +574,13 @@ document.getElementById("btnLoadFixture").addEventListener("click", async () => 
   dataRececaoInput.value = sample.data_rececao;
   faseTriagemSelect.value = sample.fase_triagem;
   emailBodyInput.value = sample.texto_expediente;
+  recalculateDeadlineIfNeeded(true);
   showBanner("Caso exemplo anonimizado carregado.");
 });
 
-savedCasesSelect.addEventListener("change", async () => {
-  if (savedCasesSelect.value) {
-    await loadCaseById(savedCasesSelect.value);
-  }
-});
+prazoDiasInput.addEventListener("change", () => recalculateDeadlineIfNeeded(true));
+dataEnvioEmailInput.addEventListener("change", () => recalculateDeadlineIfNeeded(true));
+dataLimiteInput.addEventListener("change", () => syncTopbarKpis());
 
 document.getElementById("evidenceFileInput").addEventListener("change", async (e) => {
   for (const file of e.target.files) {
@@ -336,14 +599,28 @@ document.getElementById("evidenceFileInput").addEventListener("change", async (e
 });
 
 document.getElementById("btnSaveLocal").addEventListener("click", async () => {
-  await saveCurrentCase();
-  showBanner("Expediente guardado no IndexedDB local.");
+  const saved = await saveCurrentCase(null, true);
+  const netMsg = sharedDirHandle ? ` e sincronizado na rede (${mapStateToFolderInfo(saved.estado).folder})` : " localmente";
+  showBanner(`Expediente guardado${netMsg}.`);
+});
+
+document.getElementById("btnNextCase").addEventListener("click", async () => {
+  if (!emailBodyInput.value.trim() && !refSiopInput.value.trim()) {
+    createNewCaseState();
+    await refreshCaseTree();
+    return;
+  }
+  const saved = await saveCurrentCase(null, true);
+  const folderLabel = mapStateToFolderInfo(saved.estado).label;
+  createNewCaseState();
+  await refreshCaseTree();
+  showBanner(`Caso arquivado em "${folderLabel}" (limite: ${saved.data_limite_resposta || "-"}). Pronto para o caso seguinte.`);
 });
 
 document.getElementById("btnAnalyze").addEventListener("click", async () => {
   const texto = emailBodyInput.value.trim();
   if (!texto) {
-    showBanner("Cole o conteúdo da mensagem antes de analisar.", true);
+    showBanner("Cole ou arraste o conteúdo da mensagem antes de analisar.", true);
     return;
   }
 
@@ -353,7 +630,7 @@ document.getElementById("btnAnalyze").addEventListener("click", async () => {
   stateBadge.textContent = "TRIAGEM_IA";
 
   try {
-    const context = await saveCurrentCase("TRIAGEM_IA");
+    const context = await saveCurrentCase("TRIAGEM_IA", false);
     context.anexos_meta = currentEvidences;
 
     const userPrompt = buildUserPrompt(context);
@@ -387,13 +664,13 @@ document.getElementById("btnAnalyze").addEventListener("click", async () => {
     const preferredTab = RAMO_TO_TAB[structured.ramo_decisao] || "email";
     draftsEditor.setDrafts(cleanedMinutas, preferredTab);
 
-    const nextState = RAMO_TO_STATE[structured.ramo_decisao] || "REVISAO_HUMANA";
-    await saveCurrentCase(nextState);
+    const nextState = RAMO_TO_STATE[structured.ramo_decisao] || "AGUARDA_RESPOSTA_EMAIL";
+    await saveCurrentCase(nextState, true);
     await appendAuditLog(currentCaseId, "TRIAGEM_IA_CONCLUIDA", `Classificação: ${structured.classificacao}`);
     await refreshAuditLogs();
-    showBanner("Triagem jurídico-operacional concluída.");
+    showBanner("Triagem jurídico-operacional concluída e sincronizada.");
   } catch (err) {
-    await saveCurrentCase("AGUARDA_ANALISE_IA");
+    await saveCurrentCase("AGUARDA_RESPOSTA_EMAIL", false);
     showBanner(err.message, true);
   } finally {
     btn.disabled = false;
@@ -401,29 +678,59 @@ document.getElementById("btnAnalyze").addEventListener("click", async () => {
   }
 });
 
-ramoDecisaoSelect.addEventListener("change", () => {
+ramoDecisaoSelect.addEventListener("change", async () => {
   const ramo = ramoDecisaoSelect.value;
-  stateBadge.textContent = RAMO_TO_STATE[ramo] || "REVISAO_HUMANA";
+  const nextState = RAMO_TO_STATE[ramo] || "AGUARDA_RESPOSTA_EMAIL";
+  stateBadge.textContent = nextState;
   draftsEditor.activeTab = RAMO_TO_TAB[ramo] || "email";
   draftsEditor.render();
+  syncTopbarKpis();
 });
 
-document.getElementById("btnShareDir").addEventListener("click", async () => {
+async function connectOrAuthorizeNetworkDir(forceNewPicker = false) {
   if (!window.showDirectoryPicker) {
     showBanner("O navegador atual não suporta seleção direta de pasta. Use Exportar/Importar Pacote.", true);
     return;
   }
   try {
+    if (!forceNewPicker && sharedDirHandle) {
+      const ok = await verifyDirPermission(sharedDirHandle, true);
+      if (ok) {
+        updateNetworkFolderBadge(true, sharedDirHandle.name);
+        await refreshCaseTree();
+        showBanner(`Pasta de rede reativada: ${sharedDirHandle.name}`);
+        return;
+      }
+    }
     sharedDirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+    await saveNetworkDirHandle(sharedDirHandle);
+    updateNetworkFolderBadge(true, sharedDirHandle.name);
+    await refreshCaseTree();
     showBanner(`Pasta partilhada ligada: ${sharedDirHandle.name}`);
   } catch {
-    showBanner("Seleção de pasta cancelada.");
+    showBanner("Ligação à pasta de rede cancelada.");
   }
-});
+}
+
+document.getElementById("btnShareDir").addEventListener("click", () => connectOrAuthorizeNetworkDir(true));
+if (networkFolderStatus) {
+  networkFolderStatus.addEventListener("click", () => connectOrAuthorizeNetworkDir(false));
+}
+const btnRefreshTree = document.getElementById("btnRefreshTree");
+if (btnRefreshTree) {
+  btnRefreshTree.addEventListener("click", async () => {
+    if (sharedDirHandle && !(await verifyDirPermission(sharedDirHandle, false))) {
+      await connectOrAuthorizeNetworkDir(false);
+      return;
+    }
+    await refreshCaseTree();
+    showBanner("Árvore de expedientes atualizada.");
+  });
+}
 
 document.getElementById("btnExportPackage").addEventListener("click", async () => {
   try {
-    await saveCurrentCase();
+    await saveCurrentCase(null, true);
     const pkg = await buildCasePackage(currentCaseId);
     const res = await savePackageToDirectoryOrDownload(pkg, sharedDirHandle);
     await refreshAuditLogs();
@@ -444,8 +751,8 @@ document.getElementById("fileImportPackage").addEventListener("change", async (e
       document.getElementById("diffModal").showModal();
     } else {
       const imported = await applyImportedPackage(result.pkg);
-      await refreshSavedCasesDropdown();
       await loadCaseById(imported.id);
+      await refreshCaseTree();
       showBanner("Pacote importado e verificado com sucesso.");
     }
   } catch (err) {
@@ -465,8 +772,8 @@ document.getElementById("btnConfirmMerge").addEventListener("click", async () =>
   const imported = await applyImportedPackage(pendingImport.pkg, pendingImport.existingId);
   pendingImport = null;
   document.getElementById("diffModal").close();
-  await refreshSavedCasesDropdown();
   await loadCaseById(imported.id);
+  await refreshCaseTree();
   showBanner("Registo local atualizado com o pacote importado.");
 });
 
@@ -536,7 +843,6 @@ if (btnFabAnalyze) {
   });
 }
 
-
 // Arrastar e largar mensagem de e-mail diretamente para o campo Conteúdo da Mensagem
 const emailDropZone = document.getElementById("emailDropZone");
 const emailFilePicker = document.getElementById("emailFilePicker");
@@ -558,7 +864,7 @@ async function ingestEmailFile(file) {
 
   if (!refSiopInput.value.trim()) {
     const baseName = file.name.replace(/\.[^.]+$/, "");
-    if (baseName) refSiopInput.value = baseName.slice(0, 40);
+    if (baseName) refSiopInput.value = baseName.slice(0, 48);
   }
 
   const alreadyExists = currentEvidences.some((ev) => ev.sha256 === parsed.sha256);
@@ -634,7 +940,6 @@ if (btnPickEmailFile && emailFilePicker) {
   });
 }
 
-
 const btnListModels = document.getElementById("btnListModels");
 if (btnListModels) {
   btnListModels.addEventListener("click", async () => {
@@ -677,8 +982,24 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
 
-deviceBadge.textContent = `Posto: ${getOrCreateDeviceId()}`;
-updateNetworkStatus();
-createNewCaseState();
-refreshSavedCasesDropdown();
-syncTopbarKpis();
+(async function initApp() {
+  deviceBadge.textContent = `Posto: ${getOrCreateDeviceId()}`;
+  updateNetworkStatus();
+  createNewCaseState();
+
+  const savedHandle = await loadSavedNetworkDirHandle();
+  if (savedHandle) {
+    sharedDirHandle = savedHandle;
+    const hasPerm = await verifyDirPermission(sharedDirHandle, false);
+    if (hasPerm) {
+      updateNetworkFolderBadge(true, sharedDirHandle.name);
+    } else {
+      updateNetworkFolderBadge(false, `Clique p/ reativar: ${sharedDirHandle.name}`);
+    }
+  } else {
+    updateNetworkFolderBadge(false);
+  }
+
+  await refreshCaseTree();
+  syncTopbarKpis();
+})();

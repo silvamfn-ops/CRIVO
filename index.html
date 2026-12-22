@@ -10,8 +10,8 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- BARRA LATERAL ESQUERDA (ESTILO DUOFIN 2 / MOTOATLAS STUDIO) -->
-    <aside id="sidebar" class="sidebar" aria-label="Navegação do SecPolAI">
+    <!-- BARRA LATERAL ESQUERDA COM ÁRVORE DE ESTADOS DA REDE -->
+    <aside id="sidebar" class="sidebar" aria-label="Navegação e Árvore de Expedientes">
       <div class="sidebar-brand">
         <div class="brand-mark">SP</div>
         <div class="brand-copy">
@@ -40,11 +40,16 @@
         </button>
       </nav>
 
-      <div class="sidebar-section">
-        <div class="sidebar-label">Expedientes Locais</div>
-        <select id="savedCasesSelect" class="sidebar-select" aria-label="Expedientes guardados localmente">
-          <option value="">-- IndexedDB --</option>
-        </select>
+      <!-- ÁRVORE DE EXPEDIENTES POR ESTADO (PASTA DE REDE + LOCAL) -->
+      <div class="sidebar-section tree-section">
+        <div class="tree-header-row">
+          <span class="sidebar-label">Árvore de Expedientes</span>
+          <button id="btnRefreshTree" type="button" class="icon-btn-xs" title="Atualizar árvore da pasta de rede">↻</button>
+        </div>
+        <div id="networkFolderStatus" class="net-folder-pill warn">Rede: Não ligada (Local)</div>
+
+        <div id="caseTreeContainer" class="case-tree" role="tree" aria-label="Expedientes agrupados por estado"></div>
+
         <div class="sidebar-actions">
           <button id="btnNewCase" type="button" class="btn btn-accent btn-block">+ Novo Expediente</button>
           <button id="btnLoadFixture" type="button" class="btn btn-dark-outline btn-block">Caso Exemplo</button>
@@ -57,7 +62,7 @@
           <span id="networkBadge" class="meta-pill ok">Online</span>
         </div>
         <div class="sidebar-actions">
-          <button id="btnShareDir" type="button" class="btn btn-dark-outline btn-small" title="Pasta partilhada SMB (Chromium/Edge)">Pasta Rede</button>
+          <button id="btnShareDir" type="button" class="btn btn-dark-outline btn-small" title="Ligar pasta partilhada SMB da Secção">Pasta Rede</button>
           <button id="btnLayoutMode" type="button" class="btn btn-dark-outline btn-small" title="Alternar disposição das colunas">Vista: Auto</button>
         </div>
       </div>
@@ -78,8 +83,8 @@
               <strong id="kpiConfidence">---</strong>
             </div>
             <div class="kpi-card">
-              <span class="kpi-label">Guardrails</span>
-              <strong id="kpiGuardrails">---</strong>
+              <span class="kpi-label">Prazo Resposta</span>
+              <strong id="kpiDeadline">---</strong>
             </div>
           </div>
         </div>
@@ -120,7 +125,7 @@
             <div class="grid-2">
               <label class="field">
                 <span>Ref. SIOP-D</span>
-                <input type="text" id="refSiopInput" placeholder="Ex.: E2067/2026" />
+                <input type="text" id="refSiopInput" placeholder="Ex.: E83503-202604" />
               </label>
               <label class="field">
                 <span>NUP / Registo Secção</span>
@@ -146,6 +151,17 @@
               </label>
             </div>
 
+            <div class="grid-2">
+              <label class="field">
+                <span>Data Envio E-mail / Diligência</span>
+                <input type="date" id="dataEnvioEmailInput" />
+              </label>
+              <label class="field">
+                <span>Data Limite Resposta (10 d.u.)</span>
+                <input type="date" id="dataLimiteInput" />
+              </label>
+            </div>
+
             <label class="field">
               <span>Assinatura da Secção (opcional)</span>
               <input type="text" id="assinaturaInput" placeholder="Opcional (não inventar se omitida)" />
@@ -153,7 +169,7 @@
 
             <div class="field dropzone-wrap" id="emailDropZone">
               <label for="emailBodyInput"><span>Conteúdo da Mensagem / Expediente</span></label>
-              <textarea id="emailBodyInput" rows="9" placeholder="Cole aqui o texto integral da participação ou arraste um e-mail (.eml, .msg, .txt, .html)..."></textarea>
+              <textarea id="emailBodyInput" rows="8" placeholder="Cole aqui o texto integral da participação ou arraste um e-mail (.eml, .msg, .txt, .html)..."></textarea>
               <div class="dropzone-hint">
                 <span>Arraste um ficheiro de e-mail para aqui (regista também o SHA-256 nos anexos).</span>
                 <button type="button" id="btnPickEmailFile" class="link-btn">Selecionar ficheiro</button>
@@ -175,8 +191,9 @@
             </div>
 
             <div class="actions-row">
-              <button id="btnSaveLocal" type="button" class="btn btn-secondary">Guardar Localmente</button>
+              <button id="btnSaveLocal" type="button" class="btn btn-secondary">Guardar</button>
               <button id="btnAnalyze" type="button" class="btn btn-primary">Analisar Triagem (IA)</button>
+              <button id="btnNextCase" type="button" class="btn btn-accent" title="Guarda o estado atual na pasta de rede e abre novo expediente">Concluir & Seguinte →</button>
             </div>
 
             <hr class="divider" />
@@ -224,12 +241,12 @@
             </div>
 
             <div class="block">
-              <h3>Ramo Operacional (Fluxo SIOP-D)</h3>
+              <h3>Estado / Ramo Operacional (Pasta de Rede)</h3>
               <select id="ramoDecisaoSelect" class="full-select">
-                <option value="pedido_dados">1. Pedido de Dados Complementares (E-mail)</option>
-                <option value="elaborar_auto">2. Elaborar Auto de Notícia</option>
-                <option value="encaminhamento">3. Encaminhamento Outras Entidades (Ofício)</option>
-                <option value="arquivamento">4. Arquivamento sem Procedimento</option>
+                <option value="pedido_dados">1. Aguarda Resposta E-mail (01_Aguarda_Resposta_Email)</option>
+                <option value="elaborar_auto">2. Elaborado Auto de Notícia (02_Elaborado_Auto_Noticia)</option>
+                <option value="encaminhamento">3. Reencaminhado (03_Reencaminhado)</option>
+                <option value="arquivamento">4. Arquivado sem Procedimento (04_Arquivado_Sem_Procedimento)</option>
               </select>
             </div>
 
@@ -261,7 +278,7 @@
     </div>
   </div>
 
-  <!-- BOTÃO FLUTUANTE DE AÇÃO RÁPIDA (ESTILO DUOFIN 2) -->
+  <!-- BOTÃO FLUTUANTE DE AÇÃO RÁPIDA -->
   <button id="btnFabAnalyze" type="button" class="fab" title="Executar análise de triagem (IA)">IA</button>
 
   <!-- MODAL DE DIFF NA IMPORTAÇÃO -->

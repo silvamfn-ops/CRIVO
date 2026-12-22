@@ -1,4 +1,4 @@
-const CACHE_NAME = "secpolai-shell-v7";
+const CACHE_NAME = "secpolai-shell-v8";
 const ASSETS = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ const ASSETS = [
   "./src/storage/db.js",
   "./src/storage/crypto.js",
   "./src/storage/share-package.js",
+  "./src/storage/network-tree.js",
   "./src/ai/gemini-client.js",
   "./src/validators/guardrails.js",
   "./src/ui/styles.css",
