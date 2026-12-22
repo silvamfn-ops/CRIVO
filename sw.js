@@ -1,8 +1,10 @@
-const CACHE_NAME = "secpolai-shell-v10";
+const CACHE_NAME = "crivo-shell-v12";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
+  "./icons/favicon.ico",
+  "./icons/apple-touch-icon.png",
   "./icons/icon.svg",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

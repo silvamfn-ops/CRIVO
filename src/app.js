@@ -1341,7 +1341,7 @@ window.addEventListener("appinstalled", () => {
   if (btnInstallApp) {
     btnInstallApp.classList.add("hidden");
   }
-  showBanner("SecPolAI instalado no PC! Pode abri-lo como aplicação autónoma.");
+  showBanner("CRIVO instalado no PC! Pode abri-lo como aplicação autónoma.");
 });
 
 btnInstallApp?.addEventListener("click", async () => {

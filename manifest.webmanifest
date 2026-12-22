@@ -1,6 +1,6 @@
 {
-  "name": "SecPolAI — Triagem Jurídico-Operacional GNR (SIOP-D)",
-  "short_name": "SecPolAI",
+  "name": "CRIVO — Análise e Triagem Assistida (GNR • SIOP-D)",
+  "short_name": "CRIVO",
   "description": "Cockpit de triagem jurídico-operacional de expedientes SIOP-D com sincronização em pasta de rede.",
   "start_url": "./index.html",
   "scope": "./",
@@ -10,8 +10,8 @@
     "standalone"
   ],
   "orientation": "any",
-  "background_color": "#0b2b21",
-  "theme_color": "#0f3d2e",
+  "background_color": "#18442d",
+  "theme_color": "#18442d",
   "lang": "pt-PT",
   "icons": [
     {

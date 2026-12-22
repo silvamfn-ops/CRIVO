@@ -1,4 +1,4 @@
-# SecPolAI — PWA Local-First de Análise e Triagem Jurídico-Operacional (GNR / SIOP-D)
+# CRIVO — Análise e Triagem Assistida (GNR • SIOP-D)
 
 Aplicação Web Progressiva (PWA) **Local-First** em JavaScript puro (ES Modules, sem dependências externas) para triagem de expediente digital SIOP-D, verificação de suficiência probatória e geração controlada de minutas operacionais.
 
@@ -19,5 +19,5 @@ Aplicação Web Progressiva (PWA) **Local-First** em JavaScript puro (ES Modules
    - Python: `python -m http.server 8080`
    - Node: `npx serve -p 8080`
 2. Aceder no Microsoft Edge ou Google Chrome a `http://localhost:8080`.
-3. Opcionalmente, instalar como aplicação (*Instalar SecPolAI* na barra de endereço).
+3. Opcionalmente, instalar como aplicação (*Instalar CRIVO* na barra de endereço).
 4. Introduzir a chave API do Gemini no cabeçalho (mantida apenas em memória de sessão; nunca gravada em disco nem no GitHub).

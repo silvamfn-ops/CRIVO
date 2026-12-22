@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SecPolAI | Triagem Jurídico-Operacional GNR (SIOP-D)</title>
+  <title>CRIVO | Análise e Triagem Assistida • GNR (SIOP-D)</title>
   <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icons/favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <meta name="theme-color" content="#0f3d2e" />
   <link rel="stylesheet" href="./src/ui/styles.css" />
 </head>
@@ -15,10 +16,10 @@
     <!-- BARRA LATERAL ESQUERDA -->
     <aside id="sidebar" class="sidebar" aria-label="Navegação e Árvore de Expedientes">
       <div class="sidebar-brand">
-        <div class="brand-mark">SP</div>
+        <img class="brand-mark" src="./icons/icon-192.png" alt="CRIVO" />
         <div class="brand-copy">
-          <strong>SecPolAI</strong>
-          <small>GNR • SIOP-D</small>
+          <strong>CRIVO</strong>
+          <small>Análise e Triagem Assistida</small>
         </div>
         <button id="btnToggleSidebar" type="button" class="icon-btn" title="Recolher barra lateral">⟨</button>
       </div>
@@ -121,7 +122,7 @@
         </div>
 
         <div class="topbar-right">
-          <button id="btnInstallApp" type="button" class="btn btn-secondary btn-small hidden" title="Instalar SecPolAI como aplicação no PC">Instalar App</button>
+          <button id="btnInstallApp" type="button" class="btn btn-secondary btn-small hidden" title="Instalar CRIVO como aplicação no PC">Instalar App</button>
           <button id="btnToggleFullscreen" type="button" class="btn btn-secondary btn-small" title="Alternar ecrã inteiro (F11)">Ecrã Inteiro</button>
           <span id="topbarApiStatus" class="chip" title="Estado da Chave API Gemini">API: Não configurada</span>
           <span id="topbarModelBadge" class="chip" title="Modelo Gemini selecionado">gemini-2.5-pro</span>

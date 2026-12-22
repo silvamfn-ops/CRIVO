@@ -74,14 +74,13 @@ body.sidebar-collapsed .sidebar-footer .sidebar-actions {
   border-bottom: 1px solid var(--sidebar-border);
 }
 .brand-mark {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 9px;
-  background: var(--accent);
-  color: #fff;
-  font-weight: 800;
-  display: grid;
-  place-items: center;
+  background: #18442d;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  object-fit: cover;
+  display: block;
   flex-shrink: 0;
 }
 .brand-copy { display: flex; flex-direction: column; flex: 1; }
@@ -782,14 +781,13 @@ body.focus-col3 .panel:not(#col3) { display: none; }
   border-bottom: 1px solid var(--sidebar-border);
 }
 .brand-mark {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 9px;
-  background: var(--accent);
-  color: #fff;
-  font-weight: 800;
-  display: grid;
-  place-items: center;
+  background: #18442d;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  object-fit: cover;
+  display: block;
   flex-shrink: 0;
 }
 .brand-copy { display: flex; flex-direction: column; flex: 1; }
