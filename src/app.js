@@ -456,25 +456,49 @@ async function refreshCaseTree() {
     );
   }
 
+  const searchQ = (document.getElementById("treeSearchInput")?.value || "").trim().toLowerCase();
+  if (searchQ) {
+    entries = entries.filter((e) => {
+      const hay = `${e.ref_siop_d || ""} ${e.nup_registo || ""} ${e.data_rececao || ""} ${e.data_limite_resposta || ""} ${e.id || ""}`.toLowerCase();
+      return hay.includes(searchQ);
+    });
+  }
+
   renderCaseTree(entries);
 }
+
+const WIN_FOLDER_CLOSED_SVG = `<svg class="win-folder-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="#eab308" d="M1.5 3A1.5 1.5 0 0 1 3 1.5h3.3l1.4 1.5H13A1.5 1.5 0 0 1 14.5 4.5v8A1.5 1.5 0 0 1 13 14H3a1.5 1.5 0 0 1-1.5-1.5V3z"/><path fill="#facc15" d="M1.5 5h13v7.5A1.5 1.5 0 0 1 13 14H3a1.5 1.5 0 0 1-1.5-1.5V5z"/></svg>`;
+const WIN_FOLDER_OPEN_SVG = `<svg class="win-folder-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="#ca8a04" d="M1.5 3A1.5 1.5 0 0 1 3 1.5h3.3l1.4 1.5H13A1.5 1.5 0 0 1 14.5 4.5v2H2.5l-1 6V3z"/><path fill="#facc15" d="M2.2 6h13.1l-1.4 7.2a1 1 0 0 1-1 .8H2.5a1 1 0 0 1-1-.8L2.2 6z"/></svg>`;
+const WIN_DOC_SVG = `<svg class="win-file-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="#e2e8f0" d="M3 1.5h6.5L13 5v9.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1z"/><path fill="#94a3b8" d="M9.5 1.5V5H13L9.5 1.5z"/><path fill="#475569" d="M4.5 7.5h6v1h-6zm0 2.5h6v1h-6zm0 2.5h4v1h-4z"/></svg>`;
+const WIN_ROOT_SVG = `<svg class="win-folder-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5" fill="#38bdf8"/><rect x="3" y="9.5" width="10" height="2" rx="0.5" fill="#0f172a"/><circle cx="11.5" cy="10.5" r="0.7" fill="#22c55e"/></svg>`;
 
 function renderCaseTree(entries) {
   if (!caseTreeContainer) return;
   caseTreeContainer.innerHTML = "";
 
+  const rootName = sharedDirHandle ? sharedDirHandle.name : "Repositório Local (SIOP-D)";
+  const rootHeader = document.createElement("div");
+  rootHeader.className = "win-tree-root";
+  rootHeader.innerHTML = `${WIN_ROOT_SVG}<span class="tree-leaf-ref" title="${rootName}">${rootName}</span>`;
+  caseTreeContainer.appendChild(rootHeader);
+
   for (const group of STATE_FOLDERS) {
     const groupItems = entries.filter((e) => e.estado === group.state);
+    const isCollapsed = collapsedGroups.has(group.state);
     const groupEl = document.createElement("div");
-    groupEl.className = `tree-group ${collapsedGroups.has(group.state) ? "is-collapsed" : ""}`;
+    groupEl.className = `tree-group ${isCollapsed ? "is-collapsed" : ""}`;
 
     const headerBtn = document.createElement("button");
     headerBtn.type = "button";
     headerBtn.className = "tree-group-header";
+    headerBtn.setAttribute("role", "treeitem");
+    headerBtn.setAttribute("aria-expanded", String(!isCollapsed));
+    headerBtn.title = `${group.folder} (${groupItems.length})`;
     headerBtn.innerHTML = `
       <span class="tree-group-title">
-        <span>${collapsedGroups.has(group.state) ? "▸" : "▾"}</span>
-        <span>${group.label}</span>
+        <span class="win-chevron">${isCollapsed ? "▸" : "▾"}</span>
+        ${isCollapsed ? WIN_FOLDER_CLOSED_SVG : WIN_FOLDER_OPEN_SVG}
+        <span class="tree-leaf-ref">${group.folder}</span>
       </span>
       <span class="tree-count">${groupItems.length}</span>
     `;
@@ -489,42 +513,45 @@ function renderCaseTree(entries) {
 
     const childrenEl = document.createElement("div");
     childrenEl.className = "tree-children";
+    childrenEl.setAttribute("role", "group");
 
     if (!groupItems.length) {
-      childrenEl.innerHTML = `<div class="tree-empty">Sem expedientes</div>`;
+      childrenEl.innerHTML = `<div class="tree-empty">(pasta vazia)</div>`;
     } else {
       for (const item of groupItems) {
         const leafBtn = document.createElement("button");
         leafBtn.type = "button";
         leafBtn.className = `tree-leaf ${item.id === currentCaseId ? "active" : ""}`;
+        leafBtn.setAttribute("role", "treeitem");
 
         let slaBadgeHtml = "";
         if (group.state === "AGUARDA_RESPOSTA_EMAIL" && item.data_limite_resposta) {
           const rem = remainingBusinessDays(item.data_limite_resposta);
           if (rem !== null) {
             if (rem < 0) {
-              slaBadgeHtml = `<span class="sla-badge sla-exp">-${Math.abs(rem)}d</span>`;
+              slaBadgeHtml = `<span class="sla-badge sla-exp" title="Prazo expirado">-${Math.abs(rem)}d</span>`;
             } else if (rem <= 2) {
-              slaBadgeHtml = `<span class="sla-badge sla-warn">${rem}d</span>`;
+              slaBadgeHtml = `<span class="sla-badge sla-warn" title="Prazo próximo">${rem}d</span>`;
             } else {
-              slaBadgeHtml = `<span class="sla-badge sla-ok">${rem}d</span>`;
+              slaBadgeHtml = `<span class="sla-badge sla-ok" title="Dias úteis restantes">${rem}d</span>`;
             }
           }
         }
 
-        const subDate = item.data_limite_resposta && group.state === "AGUARDA_RESPOSTA_EMAIL"
-          ? `Limite: ${item.data_limite_resposta}`
-          : (item.data_rececao || "");
+        const refLabel = item.ref_siop_d || item.id;
+        const nupText = item.nup_registo ? ` • ${item.nup_registo}` : "";
+        const dateHint = item.data_limite_resposta && group.state === "AGUARDA_RESPOSTA_EMAIL"
+          ? item.data_limite_resposta.slice(5)
+          : (item.data_rececao ? item.data_rececao.slice(5) : "");
 
+        leafBtn.title = `${refLabel}${nupText}
+Receção: ${item.data_rececao || "-"} | Limite: ${item.data_limite_resposta || "-"}`;
         leafBtn.innerHTML = `
-          <div class="tree-leaf-top">
-            <span class="tree-leaf-ref">${item.ref_siop_d || item.id}</span>
-            ${slaBadgeHtml}
-          </div>
-          <div class="tree-leaf-meta">
-            <span>${item.nup_registo || "Sem NUP"}</span>
-            <span>${subDate}</span>
-          </div>
+          <span class="win-leaf-main">
+            ${WIN_DOC_SVG}
+            <span class="tree-leaf-ref">${refLabel}${nupText}</span>
+          </span>
+          ${slaBadgeHtml || `<span class="tree-leaf-sub">${dateHint}</span>`}
         `;
 
         leafBtn.addEventListener("click", async () => {
@@ -1279,6 +1306,76 @@ if (btnListModels) {
     }
   });
 }
+
+
+// --- CONTROLOS DA ÁRVORE ESTILO WINDOWS ---
+document.getElementById("btnExpandAllTree")?.addEventListener("click", async () => {
+  collapsedGroups.clear();
+  await refreshCaseTree();
+});
+
+document.getElementById("btnCollapseAllTree")?.addEventListener("click", async () => {
+  STATE_FOLDERS.forEach((g) => collapsedGroups.add(g.state));
+  await refreshCaseTree();
+});
+
+document.getElementById("treeSearchInput")?.addEventListener("input", async () => {
+  await refreshCaseTree();
+});
+
+// --- INSTALAÇÃO PWA NO PC E MODO ECRÃ INTEIRO ---
+let deferredInstallPrompt = null;
+const btnInstallApp = document.getElementById("btnInstallApp");
+const btnToggleFullscreen = document.getElementById("btnToggleFullscreen");
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  if (btnInstallApp) {
+    btnInstallApp.classList.remove("hidden");
+  }
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  if (btnInstallApp) {
+    btnInstallApp.classList.add("hidden");
+  }
+  showBanner("SecPolAI instalado no PC! Pode abri-lo como aplicação autónoma.");
+});
+
+btnInstallApp?.addEventListener("click", async () => {
+  if (!deferredInstallPrompt) {
+    showBanner("Use o menu do navegador (⋯ → Aplicações → Instalar este site como aplicação).");
+    return;
+  }
+  deferredInstallPrompt.prompt();
+  const choice = await deferredInstallPrompt.userChoice;
+  if (choice?.outcome === "accepted") {
+    btnInstallApp.classList.add("hidden");
+  }
+  deferredInstallPrompt = null;
+});
+
+function updateFullscreenButtonLabel() {
+  if (!btnToggleFullscreen) return;
+  btnToggleFullscreen.textContent = document.fullscreenElement ? "Sair Ecrã Inteiro" : "Ecrã Inteiro";
+}
+
+btnToggleFullscreen?.addEventListener("click", async () => {
+  try {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen();
+    } else {
+      await document.exitFullscreen();
+    }
+  } catch {
+    showBanner("Prima F11 no teclado para alternar o modo de ecrã inteiro.");
+  }
+  updateFullscreenButtonLabel();
+});
+
+document.addEventListener("fullscreenchange", updateFullscreenButtonLabel);
 
 // Inicialização
 window.addEventListener("online", updateNetworkStatus);
