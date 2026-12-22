@@ -232,8 +232,11 @@
                   <input type="datetime-local" id="mpSentAtInput" />
                 </label>
               </div>
-              <div id="mpDispatchStatus" class="muted" style="font-size:12px;">
-                Antes de guardar em Reencaminhado, anexe ou arraste o ficheiro do e-mail enviado para o gravar na pasta do caso.
+              <div class="mp-drop-row">
+                <div id="mpDispatchStatus" class="muted" style="font-size:12px;">
+                  Arraste aqui o e-mail original enviado (.eml/.msg do Outlook/Thunderbird) ou .pdf para guardar na pasta do caso.
+                </div>
+                <button type="button" id="btnClearMpDispatch" class="btn btn-ghost btn-small hidden">Remover</button>
               </div>
             </div>
 

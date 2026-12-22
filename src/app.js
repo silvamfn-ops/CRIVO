@@ -621,24 +621,70 @@ function updateDispatchBoxVisibility() {
   box.classList.toggle("hidden", !isEnc);
 }
 
+function parseEmlHeadersFallback(text) {
+  const head = text.split(/\r?\n\r?\n/)[0] || "";
+  const unfolded = head.replace(/\r?\n[ \t]+/g, " ");
+  const toMatch = unfolded.match(/^To:\s*(.+)$/mi);
+  const dateMatch = unfolded.match(/^Date:\s*(.+)$/mi);
+  let to = toMatch ? toMatch[1].trim() : "";
+  let isoLocal = "";
+  if (dateMatch) {
+    const parsed = new Date(dateMatch[1].trim());
+    if (!Number.isNaN(parsed.getTime())) {
+      const pad = (n) => String(n).padStart(2, "0");
+      isoLocal = `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}T${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+    }
+  }
+  return { to, isoLocal };
+}
+
 function renderDispatchProofUI() {
   const statusEl = document.getElementById("mpDispatchStatus");
+  const clearBtn = document.getElementById("btnClearMpDispatch");
   if (!statusEl) return;
   if (!currentDispatchProof) {
     statusEl.className = "muted";
-    statusEl.textContent = "Antes de guardar em Reencaminhado, anexe ou arraste o ficheiro do e-mail enviado para o gravar na pasta do caso.";
+    statusEl.textContent = "Arraste aqui o e-mail original enviado (.eml/.msg do Outlook/Thunderbird) ou .pdf para guardar na pasta do caso.";
+    clearBtn?.classList.add("hidden");
     return;
   }
+  const kb = Math.max(1, Math.round((currentDispatchProof.tamanho_bytes || 0) / 1024));
   statusEl.className = "";
-  statusEl.innerHTML = `Comprovativo pronto: <strong>${currentDispatchProof.nome}</strong> — SHA-256: <code>${currentDispatchProof.sha256.slice(0, 16)}…</code>`;
+  statusEl.innerHTML = `Comprovativo: <strong>${currentDispatchProof.nome}</strong> (${kb} KB) — SHA-256: <code>${currentDispatchProof.sha256.slice(0, 16)}…</code>`;
+  clearBtn?.classList.remove("hidden");
 }
 
 async function attachDispatchProofFile(file) {
   if (!file) return;
   const buffer = await file.arrayBuffer();
   const sha256 = await sha256HexFromBuffer(buffer);
-  const recipient = (document.getElementById("mpRecipientInput")?.value || "").trim();
-  const sentAt = document.getElementById("mpSentAtInput")?.value || new Date().toISOString();
+  const recInput = document.getElementById("mpRecipientInput");
+  const sentInput = document.getElementById("mpSentAtInput");
+
+  let extractedTo = "";
+  let extractedDateLocal = "";
+  const isEml = /\.eml$/i.test(file.name) || (file.type || "").includes("rfc822");
+  if (isEml) {
+    try {
+      const parsed = await parseDroppedMessageFile(file);
+      const rawText = parsed?.rawText || new TextDecoder("utf-8", { fatal: false }).decode(buffer.slice(0, 65536));
+      const hdr = parseEmlHeadersFallback(rawText);
+      extractedTo = parsed?.to || hdr.to || "";
+      extractedDateLocal = hdr.isoLocal || "";
+    } catch {
+      // Ignorar falha de leitura de cabeçalhos
+    }
+  }
+
+  if (recInput && !recInput.value.trim() && extractedTo) {
+    recInput.value = extractedTo.slice(0, 160);
+  }
+  if (sentInput && !sentInput.value && extractedDateLocal) {
+    sentInput.value = extractedDateLocal;
+  }
+
+  const recipient = (recInput?.value || extractedTo || "").trim();
+  const sentAt = sentInput?.value || extractedDateLocal || new Date().toISOString();
 
   currentDispatchProof = {
     file,
@@ -1454,9 +1500,24 @@ if (mpDispatchBox) {
     e.stopPropagation();
     mpDispatchBox.classList.remove("is-dragover");
     const file = e.dataTransfer?.files?.[0];
-    if (file) await attachDispatchProofFile(file);
+    if (file) {
+      await attachDispatchProofFile(file);
+      return;
+    }
+    const textDrop = (e.dataTransfer?.getData("text/plain") || e.dataTransfer?.getData("text/uri-list") || "").trim();
+    if (textDrop) {
+      showBanner("Foi arrastado texto/ligação do webmail sem ficheiro original. Guarde/exporte como .eml ou .pdf e arraste esse ficheiro.", true);
+    }
   });
 }
+
+document.getElementById("btnClearMpDispatch")?.addEventListener("click", () => {
+  currentDispatchProof = null;
+  currentEvidences = currentEvidences.filter((ev) => ev.categoria !== "comprovativo_envio_mp");
+  renderEvidences();
+  renderDispatchProofUI();
+  showBanner("Comprovativo de envio removido.");
+});
 
 // --- CONTROLOS DA ÁRVORE ESTILO WINDOWS ---
 document.getElementById("btnExpandAllTree")?.addEventListener("click", async () => {
