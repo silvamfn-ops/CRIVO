@@ -26,3 +26,9 @@ export async function sha256HexFromObject(obj) {
   const encoder = new TextEncoder();
   return sha256HexFromBuffer(encoder.encode(canonical));
 }
+
+export async function sha256HexFromString(text) {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(String(text ?? ""));
+  return sha256HexFromBuffer(data);
+}
