@@ -726,14 +726,9 @@ async function loadCaseById(id) {
 function stripForbiddenSectionName(text) {
   if (!text) return "";
   return text
-    .replace(/^(?:Com os melhores cumprimentos,?[
-]+)?(?:A\s+)?Sec[çc][ãa]o\s+de\s+Policiamento\s+e\s+Justi[çc]a\.?[
-]*/gim, "")
+    .replace(/^(?:Com os melhores cumprimentos,?[\r\n]+)?(?:A\s+)?Sec[çc][ãa]o\s+de\s+Policiamento\s+e\s+Justi[çc]a\.?[\r\n]*/gim, "")
     .replace(/(?:A\s+)?Sec[çc][ãa]o\s+de\s+Policiamento\s+e\s+Justi[çc]a/gi, "")
-    .replace(/
-{3,}/g, "
-
-")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 

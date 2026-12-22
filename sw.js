@@ -1,4 +1,4 @@
-const CACHE_NAME = "secpolai-shell-v9";
+const CACHE_NAME = "secpolai-shell-v9-1";
 const ASSETS = [
   "./",
   "./index.html",
