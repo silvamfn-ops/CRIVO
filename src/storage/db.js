@@ -1,50 +1,51 @@
-const DB_NAME = "secpolai_db";
+const DB_NAME = "secpolai_db_v1";
 const DB_VERSION = 1;
+
 const STORES = [
   "expedientes",
-  "pareceres",
   "checklists",
-  "minutas",
   "evidencias_meta",
+  "pareceres",
+  "minutas",
   "audit_log"
 ];
 
+let dbPromise = null;
+
 export function getOrCreateDeviceId() {
-  const key = "secpolai_device_id";
-  let id = localStorage.getItem(key);
+  let id = localStorage.getItem("secpolai_device_id");
   if (!id) {
-    const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
-    id = `PC-SEC-${rand}`;
-    localStorage.setItem(key, id);
+    id = "posto-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+    localStorage.setItem("secpolai_device_id", id);
   }
   return id;
 }
 
-function openDB() {
-  return new Promise((resolve, reject) => {
+export function openDb() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
-
     req.onupgradeneeded = (event) => {
       const db = event.target.result;
-      STORES.forEach((storeName) => {
-        if (!db.objectStoreNames.contains(storeName)) {
-          const store = db.createObjectStore(storeName, { keyPath: "id" });
-          if (storeName === "expedientes") {
-            store.createIndex("ref_siop_d", "ref_siop_d", { unique: false });
-          } else {
-            store.createIndex("expediente_id", "expediente_id", { unique: false });
+      for (const name of STORES) {
+        if (!db.objectStoreNames.contains(name)) {
+          const store = db.createObjectStore(name, { keyPath: "id" });
+          if (name === "expedientes") {
+            store.createIndex("by_ref", "ref_siop_d", { unique: false });
+          } else if (name !== "expedientes") {
+            store.createIndex("by_expediente", "expediente_id", { unique: false });
           }
         }
-      });
+      }
     };
-
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
+  return dbPromise;
 }
 
 export async function putRecord(storeName, record) {
-  const db = await openDB();
+  const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, "readwrite");
     tx.objectStore(storeName).put(record);
@@ -54,7 +55,7 @@ export async function putRecord(storeName, record) {
 }
 
 export async function getRecord(storeName, id) {
-  const db = await openDB();
+  const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, "readonly");
     const req = tx.objectStore(storeName).get(id);
@@ -64,7 +65,7 @@ export async function getRecord(storeName, id) {
 }
 
 export async function getAllRecords(storeName) {
-  const db = await openDB();
+  const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, "readonly");
     const req = tx.objectStore(storeName).getAll();
@@ -74,31 +75,38 @@ export async function getAllRecords(storeName) {
 }
 
 export async function getByExpedienteId(storeName, expedienteId) {
-  const db = await openDB();
+  const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, "readonly");
-    const index = tx.objectStore(storeName).index("expediente_id");
+    const index = tx.objectStore(storeName).index("by_expediente");
     const req = index.getAll(expedienteId);
     req.onsuccess = () => resolve(req.result || []);
     req.onerror = () => reject(req.error);
   });
 }
 
-export async function findExpedienteByRef(refSiopD) {
-  if (!refSiopD) return null;
-  const all = await getAllRecords("expedientes");
-  return all.find((e) => e.ref_siop_d && e.ref_siop_d.trim() === refSiopD.trim()) || null;
-}
-
-export async function appendAuditLog(expedienteId, acao, detalheSemPii) {
+export async function appendAuditLog(expedienteId, acao, detalheSemPii, operatorName = "") {
   const entry = {
-    id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     expediente_id: expedienteId,
-    device_id: getOrCreateDeviceId(),
     timestamp: new Date().toISOString(),
+    device_id: getOrCreateDeviceId(),
+    operador: operatorName || localStorage.getItem("secpolai_active_user") || "",
     acao,
     detalhe_sem_pii: detalheSemPii
   };
   await putRecord("audit_log", entry);
   return entry;
+}
+
+export async function clearAllLocalRecords() {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORES, "readwrite");
+    for (const storeName of STORES) {
+      tx.objectStore(storeName).clear();
+    }
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error);
+  });
 }

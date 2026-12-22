@@ -77,7 +77,6 @@ export function remainingBusinessDays(deadlineIso) {
   return count;
 }
 
-// Persistência do DirectoryHandle no IndexedDB dedicado para reconexão rápida
 const HANDLE_DB_NAME = "secpolai_handles_v1";
 const HANDLE_STORE = "handles";
 
@@ -105,6 +104,20 @@ export async function saveNetworkDirHandle(dirHandle) {
   });
 }
 
+export async function clearSavedNetworkDirHandle() {
+  try {
+    const db = await openHandleDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(HANDLE_STORE, "readwrite");
+      tx.objectStore(HANDLE_STORE).delete("shared_network_root");
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch {
+    return false;
+  }
+}
+
 export async function loadSavedNetworkDirHandle() {
   try {
     const db = await openHandleDb();
@@ -122,8 +135,12 @@ export async function loadSavedNetworkDirHandle() {
 export async function verifyDirPermission(dirHandle, requestIfNeeded = false) {
   if (!dirHandle) return false;
   const opts = { mode: "readwrite" };
-  if ((await dirHandle.queryPermission(opts)) === "granted") return true;
-  if (requestIfNeeded && (await dirHandle.requestPermission(opts)) === "granted") return true;
+  try {
+    if ((await dirHandle.queryPermission(opts)) === "granted") return true;
+    if (requestIfNeeded && (await dirHandle.requestPermission(opts)) === "granted") return true;
+  } catch {
+    return false;
+  }
   return false;
 }
 
@@ -155,7 +172,6 @@ export async function syncCaseToNetworkFolder(rootHandle, pkg, options = {}) {
   const baseId = sanitizeFileName(exp.ref_siop_d || exp.id);
   const fileName = `${baseId}__${sanitizeFileName(exp.id)}.secpol.json`;
 
-  // Verificar conflito simultâneo na pasta de destino
   if (!forceOverwrite) {
     try {
       const existingHandle = await targetDir.getFileHandle(fileName);
@@ -169,19 +185,19 @@ export async function syncCaseToNetworkFolder(rootHandle, pkg, options = {}) {
           fileName,
           folder: folderInfo.folder,
           remoteUpdated,
-          remoteDevice: existingPkg.exported_by_device || "outro posto"
+          remoteDevice: existingPkg.exported_by_user || existingPkg.exported_by_device || "outro posto"
         };
       }
     } catch {
-      // Ficheiro ainda não existe na pasta de destino
+      // Ficheiro ainda não existe
     }
   }
 
-  // Enriquecer pacote com metadados de rede e hash de integridade
   const updatedPkg = {
     ...pkg,
     exported_at: new Date().toISOString(),
     exported_by_device: getOrCreateDeviceId(),
+    exported_by_user: exp.operador_responsavel || "",
     network_location: {
       folder: folderInfo.folder,
       state: folderInfo.state,
@@ -197,13 +213,12 @@ export async function syncCaseToNetworkFolder(rootHandle, pkg, options = {}) {
   await writable.write(finalJson);
   await writable.close();
 
-  // Se o expediente mudou de pasta de estado, remover da pasta anterior
   if (previousFolder && previousFileName && (previousFolder !== folderInfo.folder || previousFileName !== fileName)) {
     try {
       const oldDir = await rootHandle.getDirectoryHandle(previousFolder);
       await oldDir.removeEntry(previousFileName);
     } catch {
-      // Ignorar se já tiver sido movido/removido
+      // Ignorar
     }
   }
 
@@ -242,11 +257,12 @@ export async function rebuildNetworkIndex(rootHandle) {
           data_envio_email: exp.data_envio_email || "",
           data_limite_resposta: exp.data_limite_resposta || "",
           prazo_dias_uteis: exp.prazo_dias_uteis || 10,
+          operador_responsavel: exp.operador_responsavel || pkg.exported_by_user || "",
           estado: item.state,
           folder: item.folder,
           fileName: name,
           updated_at: exp.updated_at || pkg.exported_at || "",
-          updated_by: pkg.exported_by_device || ""
+          updated_by: pkg.exported_by_user || pkg.exported_by_device || ""
         });
       } catch {
         // Ignorar JSON malformado
@@ -269,7 +285,7 @@ export async function rebuildNetworkIndex(rootHandle) {
     await writable.write(JSON.stringify(indexData, null, 2));
     await writable.close();
   } catch {
-    // Sem bloqueio se o índice não puder ser escrito
+    // Sem bloqueio
   }
 
   return entries;
@@ -279,6 +295,29 @@ export async function readPackageFromNetworkLocation(rootHandle, folder, fileNam
   const dirHandle = await rootHandle.getDirectoryHandle(folder);
   const fileHandle = await dirHandle.getFileHandle(fileName);
   const file = await fileHandle.getFile();
-  const pkg = JSON.parse(await file.text());
-  return pkg;
+  return JSON.parse(await file.text());
+}
+
+export async function wipeNetworkRepository(rootHandle) {
+  if (!rootHandle) return 0;
+  let deletedCount = 0;
+  for (const item of STATE_FOLDERS) {
+    try {
+      const dirHandle = await rootHandle.getDirectoryHandle(item.folder, { create: false });
+      const toDelete = [];
+      for await (const [name, handle] of dirHandle.entries()) {
+        if (handle.kind === "file" && name.endsWith(".secpol.json")) {
+          toDelete.push(name);
+        }
+      }
+      for (const fname of toDelete) {
+        await dirHandle.removeEntry(fname);
+        deletedCount += 1;
+      }
+    } catch {
+      // Subpasta ainda não existe
+    }
+  }
+  await rebuildNetworkIndex(rootHandle);
+  return deletedCount;
 }

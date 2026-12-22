@@ -10,7 +10,7 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- BARRA LATERAL ESQUERDA COM ÁRVORE DE ESTADOS DA REDE -->
+    <!-- BARRA LATERAL ESQUERDA -->
     <aside id="sidebar" class="sidebar" aria-label="Navegação e Árvore de Expedientes">
       <div class="sidebar-brand">
         <div class="brand-mark">SP</div>
@@ -21,26 +21,43 @@
         <button id="btnToggleSidebar" type="button" class="icon-btn" title="Recolher barra lateral">⟨</button>
       </div>
 
+      <!-- UTILIZADOR ATIVO NO POSTO -->
+      <div class="user-switcher-box">
+        <div class="user-switcher-top">
+          <span class="sidebar-label">Operador Ativo</span>
+          <button type="button" id="btnQuickSettingsUser" class="icon-btn-xs" title="Gerir utilizadores nas Configurações">⚙</button>
+        </div>
+        <select id="activeUserSelect" class="sidebar-select" title="Selecionar utilizador ativo"></select>
+        <label class="user-filter-toggle">
+          <input type="checkbox" id="chkOnlyMyRecords" checked />
+          <span>Mostrar apenas os meus registos</span>
+        </label>
+      </div>
+
       <nav class="nav-list">
-        <button type="button" class="nav-item active" data-focus="all">
+        <button type="button" class="nav-item active" data-view="cockpit" data-focus="all">
           <span class="nav-dot"></span>
           <span>Cockpit Completo</span>
         </button>
-        <button type="button" class="nav-item" data-focus="col1">
+        <button type="button" class="nav-item" data-view="cockpit" data-focus="col1">
           <span class="nav-dot"></span>
           <span>1. Entrada & Checklist</span>
         </button>
-        <button type="button" class="nav-item" data-focus="col2">
+        <button type="button" class="nav-item" data-view="cockpit" data-focus="col2">
           <span class="nav-dot"></span>
           <span>2. Parecer Técnico</span>
         </button>
-        <button type="button" class="nav-item" data-focus="col3">
+        <button type="button" class="nav-item" data-view="cockpit" data-focus="col3">
           <span class="nav-dot"></span>
           <span>3. Minutas & Guardrails</span>
         </button>
+        <button type="button" class="nav-item nav-item-settings" data-view="settings">
+          <span class="nav-dot"></span>
+          <span>⚙ Configurações & Admin</span>
+        </button>
       </nav>
 
-      <!-- ÁRVORE DE EXPEDIENTES POR ESTADO (PASTA DE REDE + LOCAL) -->
+      <!-- ÁRVORE DE EXPEDIENTES POR ESTADO -->
       <div class="sidebar-section tree-section">
         <div class="tree-header-row">
           <span class="sidebar-label">Árvore de Expedientes</span>
@@ -75,6 +92,10 @@
           <span id="stateBadge" class="state-pill">INGESTAO_SIOP_D</span>
           <div class="kpi-strip">
             <div class="kpi-card">
+              <span class="kpi-label">Operador</span>
+              <strong id="kpiOperator">Geral</strong>
+            </div>
+            <div class="kpi-card">
               <span class="kpi-label">Checklist</span>
               <strong id="kpiChecklist">0/6</strong>
             </div>
@@ -90,17 +111,9 @@
         </div>
 
         <div class="topbar-right">
-          <div class="api-box">
-            <input type="password" id="apiKeyInput" placeholder="Gemini API Key (memória)" autocomplete="off" />
-            <button id="btnClearKey" type="button" class="btn btn-ghost" title="Remover chave da memória">Limpar</button>
-          </div>
-          <select id="modelSelect" title="Modelo Gemini">
-            <option value="gemini-2.5-pro">gemini-2.5-pro</option>
-            <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
-            <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview</option>
-            <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-          </select>
-          <button id="btnListModels" type="button" class="btn btn-ghost" title="Consultar modelos disponíveis na API Gemini">Modelos</button>
+          <span id="topbarApiStatus" class="chip" title="Estado da Chave API Gemini">API: Não configurada</span>
+          <span id="topbarModelBadge" class="chip" title="Modelo Gemini selecionado">gemini-2.5-pro</span>
+          <button id="btnOpenSettingsTop" type="button" class="btn btn-ghost" title="Abrir separador Configurações & Admin">⚙ Configurações</button>
           <button id="btnExportPackage" type="button" class="btn btn-secondary">Exportar .secpol</button>
           <label class="btn btn-secondary file-label">
             Importar
@@ -111,7 +124,8 @@
 
       <div id="statusBanner" class="banner hidden" role="status"></div>
 
-      <main class="cockpit">
+      <!-- VISTA 1: COCKPIT OPERACIONAL -->
+      <main id="cockpitView" class="cockpit">
         <!-- COLUNA 1: FONTE SIOP-D & CHECKLIST -->
         <section id="col1" class="panel" aria-label="Fonte SIOP-D e Dados Mínimos">
           <div class="panel-header">
@@ -162,10 +176,16 @@
               </label>
             </div>
 
-            <label class="field">
-              <span>Assinatura da Secção (opcional)</span>
-              <input type="text" id="assinaturaInput" placeholder="Opcional (não inventar se omitida)" />
-            </label>
+            <div class="grid-2">
+              <label class="field">
+                <span>Operador Responsável</span>
+                <input type="text" id="operadorInput" readonly title="Definido pelo Utilizador Ativo na barra lateral ou Configurações" />
+              </label>
+              <label class="field">
+                <span>Assinatura da Secção (opcional)</span>
+                <input type="text" id="assinaturaInput" placeholder="Opcional (não inventar se omitida)" />
+              </label>
+            </div>
 
             <div class="field dropzone-wrap" id="emailDropZone">
               <label for="emailBodyInput"><span>Conteúdo da Mensagem / Expediente</span></label>
@@ -275,6 +295,152 @@
           <div class="panel-body" id="draftsEditorContainer"></div>
         </section>
       </main>
+
+      <!-- VISTA 2: SEPARADOR DE CONFIGURAÇÕES & ADMINISTRAÇÃO -->
+      <section id="settingsView" class="settings-view hidden" aria-label="Configurações e Administração">
+        <div class="settings-topbar">
+          <div>
+            <h2>Configurações & Administração do Sistema</h2>
+            <p class="muted">Gestão da pasta partilhada de rede, API Gemini, perfis de utilizadores da Secção e manutenção da base de dados.</p>
+          </div>
+          <button type="button" id="btnBackToCockpit" class="btn btn-primary">← Voltar ao Cockpit</button>
+        </div>
+
+        <div class="settings-grid">
+          <!-- CARTÃO 1: LOCALIZAÇÃO DA PASTA DE TRABALHO (REDE) -->
+          <article class="panel">
+            <div class="panel-header">
+              <h2>1. Localização da Pasta de Trabalho (Rede)</h2>
+              <span id="settingsNetStatusChip" class="chip chip-warn">Não ligada</span>
+            </div>
+            <div class="panel-body">
+              <p class="settings-desc">
+                Selecione a pasta partilhada na rede onde ficarão guardados os expedientes agrupados nas subpastas de estado (<code>01_Aguarda_Resposta_Email</code>, <code>02_Elaborado_Auto_Noticia</code>, <code>03_Reencaminhado</code>, <code>04_Arquivado_Sem_Procedimento</code>).
+              </p>
+              <div class="card-summary">
+                <div class="kv">
+                  <span class="k">Pasta Atualmente Associada</span>
+                  <strong id="settingsFolderName">Nenhuma pasta selecionada</strong>
+                </div>
+                <div class="kv">
+                  <span class="k">Estado de Permissão (Leitura/Escrita)</span>
+                  <span id="settingsFolderPerm">Sem permissão ativa</span>
+                </div>
+              </div>
+              <div class="actions-row wrap-row">
+                <button type="button" id="btnSettingsPickFolder" class="btn btn-primary">Selecionar Pasta de Rede</button>
+                <button type="button" id="btnSettingsReauthFolder" class="btn btn-secondary">Reativar Permissão</button>
+                <button type="button" id="btnSettingsDisconnectFolder" class="btn btn-ghost">Desligar Pasta</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- CARTÃO 2: CHAVE & MODELOS API GEMINI -->
+          <article class="panel">
+            <div class="panel-header">
+              <h2>2. Chave & Modelos API (Gemini)</h2>
+              <span id="settingsApiChip" class="chip">Sem chave</span>
+            </div>
+            <div class="panel-body">
+              <label class="field">
+                <span>Chave API Google Gemini</span>
+                <input type="password" id="apiKeyInput" placeholder="AIzaSy..." autocomplete="off" />
+              </label>
+
+              <label class="user-filter-toggle dark-text" style="margin-bottom: 10px;">
+                <input type="checkbox" id="chkRememberApiKey" />
+                <span>Guardar chave localmente neste posto (localStorage)</span>
+              </label>
+
+              <div class="grid-2" style="align-items: end;">
+                <label class="field">
+                  <span>Modelo Gemini Ativo</span>
+                  <select id="modelSelect">
+                    <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+                    <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+                    <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview</option>
+                    <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+                  </select>
+                </label>
+                <div class="field">
+                  <button id="btnListModels" type="button" class="btn btn-secondary">Consultar Modelos API</button>
+                </div>
+              </div>
+
+              <div class="actions-row">
+                <button id="btnSaveApiSettings" type="button" class="btn btn-primary">Guardar Configuração API</button>
+                <button id="btnClearKey" type="button" class="btn btn-ghost">Limpar Chave</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- CARTÃO 3: UTILIZADORES & ISOLAMENTO DE REGISTOS -->
+          <article class="panel">
+            <div class="panel-header">
+              <h2>3. Utilizadores da Secção</h2>
+              <span id="settingsUsersCountChip" class="chip">1 utilizador</span>
+            </div>
+            <div class="panel-body">
+              <p class="settings-desc">
+                Cada utilizador trabalha os seus próprios expedientes. Quando o filtro <strong>"Mostrar apenas os meus registos"</strong> está ativo, a árvore mostra apenas os processos atribuídos ao utilizador selecionado (ou sem dono atribuído).
+              </p>
+
+              <div class="grid-2" style="align-items: end;">
+                <label class="field">
+                  <span>Novo Utilizador (Posto / Nome / NIM)</span>
+                  <input type="text" id="newUserNameInput" placeholder="Ex.: Cabo Silva / Guard. Costa" />
+                </label>
+                <div class="field">
+                  <button type="button" id="btnAddUser" class="btn btn-accent">+ Adicionar Utilizador</button>
+                </div>
+              </div>
+
+              <label class="user-filter-toggle dark-text" style="margin-bottom: 10px;">
+                <input type="checkbox" id="chkSettingsOnlyMyRecords" checked />
+                <span>Isolar vista da árvore por utilizador ativo (cada utilizador vê apenas os seus registos)</span>
+              </label>
+
+              <div class="users-list-box">
+                <strong>Utilizadores Registados:</strong>
+                <ul id="settingsUsersList" class="users-list"></ul>
+              </div>
+            </div>
+          </article>
+
+          <!-- CARTÃO 4: ADMINISTRAÇÃO & REPOSIÇÃO DA BASE DE DADOS -->
+          <article class="panel panel-danger-zone">
+            <div class="panel-header">
+              <h2>4. Administração & Reposição da Base</h2>
+              <span class="chip chip-err">Zona Crítica</span>
+            </div>
+            <div class="panel-body">
+              <p class="settings-desc">
+                Utilize estas opções para limpar dados de teste e repor a aplicação no estado inicial antes de iniciar a produção real.
+              </p>
+
+              <div class="reset-option-card">
+                <div>
+                  <strong>Repor Base Local (Este Posto)</strong>
+                  <p class="muted" style="margin: 3px 0 0 0; font-size: 12px;">
+                    Apaga todos os expedientes, checklists, pareceres, minutas e logs guardados no navegador deste posto, mantendo a ligação à pasta de rede e os utilizadores.
+                  </p>
+                </div>
+                <button type="button" id="btnResetLocalDb" class="btn btn-secondary">Limpar Cache Local</button>
+              </div>
+
+              <div class="reset-option-card danger">
+                <div>
+                  <strong>Repor Base no Estado Original (Completo)</strong>
+                  <p class="muted" style="margin: 3px 0 0 0; font-size: 12px;">
+                    Repõe a base local no estado inicial de fábrica (zero registos) e, se a pasta de rede estiver ligada, remove também os ficheiros <code>.secpol.json</code> de teste das 4 subpastas e reinicia o <code>indice_expedientes.json</code>.
+                  </p>
+                </div>
+                <button type="button" id="btnFactoryResetAll" class="btn btn-danger">Repor Estado Original</button>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
     </div>
   </div>
 

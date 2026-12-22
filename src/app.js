@@ -5,7 +5,8 @@ import {
   getRecord,
   getAllRecords,
   getByExpedienteId,
-  appendAuditLog
+  appendAuditLog,
+  clearAllLocalRecords
 } from "./storage/db.js";
 import { sha256HexFromBuffer } from "./storage/crypto.js";
 import {
@@ -20,11 +21,13 @@ import {
   addBusinessDaysISO,
   remainingBusinessDays,
   saveNetworkDirHandle,
+  clearSavedNetworkDirHandle,
   loadSavedNetworkDirHandle,
   verifyDirPermission,
   syncCaseToNetworkFolder,
   rebuildNetworkIndex,
-  readPackageFromNetworkLocation
+  readPackageFromNetworkLocation,
+  wipeNetworkRepository
 } from "./storage/network-tree.js";
 import { analyzeExpediente, listAvailableModels } from "./ai/gemini-client.js";
 import { getDefaultChecklist, renderChecklist } from "./ui/checklist.js";
@@ -45,6 +48,14 @@ const RAMO_TO_TAB = {
   arquivamento: "arquivamento"
 };
 
+const STORAGE_KEYS = {
+  USERS: "secpolai_users_list_v1",
+  ACTIVE_USER: "secpolai_active_user",
+  ONLY_MY_RECORDS: "secpolai_only_my_records",
+  SAVED_API_KEY: "secpolai_saved_api_key",
+  SAVED_MODEL: "secpolai_saved_model"
+};
+
 let currentCaseId = null;
 let currentChecklist = getDefaultChecklist();
 let currentEvidences = [];
@@ -61,6 +72,14 @@ const apiKeyInput = document.getElementById("apiKeyInput");
 const modelSelect = document.getElementById("modelSelect");
 const statusBanner = document.getElementById("statusBanner");
 
+const activeUserSelect = document.getElementById("activeUserSelect");
+const chkOnlyMyRecords = document.getElementById("chkOnlyMyRecords");
+const chkSettingsOnlyMyRecords = document.getElementById("chkSettingsOnlyMyRecords");
+const chkRememberApiKey = document.getElementById("chkRememberApiKey");
+
+const cockpitView = document.getElementById("cockpitView");
+const settingsView = document.getElementById("settingsView");
+
 const refSiopInput = document.getElementById("refSiopInput");
 const nupInput = document.getElementById("nupInput");
 const dataRececaoInput = document.getElementById("dataRececaoInput");
@@ -68,6 +87,7 @@ const faseTriagemSelect = document.getElementById("faseTriagemSelect");
 const prazoDiasInput = document.getElementById("prazoDiasInput");
 const dataEnvioEmailInput = document.getElementById("dataEnvioEmailInput");
 const dataLimiteInput = document.getElementById("dataLimiteInput");
+const operadorInput = document.getElementById("operadorInput");
 const assinaturaInput = document.getElementById("assinaturaInput");
 const emailBodyInput = document.getElementById("emailBodyInput");
 const evidenceList = document.getElementById("evidenceList");
@@ -98,6 +118,171 @@ function showBanner(msg, isError = false) {
   }, 6000);
 }
 
+// --- GESTÃO DE UTILIZADORES E ISOLAMENTO DE REGISTOS ---
+function getUsersList() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.USERS) || "[]");
+    if (Array.isArray(raw) && raw.length > 0) return raw;
+  } catch {
+    // fallback
+  }
+  const defaultUser = `Operador (${getOrCreateDeviceId()})`;
+  localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify([defaultUser]));
+  return [defaultUser];
+}
+
+function saveUsersList(list) {
+  localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(list));
+}
+
+function getActiveUser() {
+  const users = getUsersList();
+  const saved = localStorage.getItem(STORAGE_KEYS.ACTIVE_USER);
+  if (saved && users.includes(saved)) return saved;
+  localStorage.setItem(STORAGE_KEYS.ACTIVE_USER, users[0]);
+  return users[0];
+}
+
+function setActiveUser(userName) {
+  localStorage.setItem(STORAGE_KEYS.ACTIVE_USER, userName);
+  if (operadorInput && (!operadorInput.value || currentCaseId?.startsWith("exp-"))) {
+    operadorInput.value = userName;
+  }
+  renderUsersUI();
+  syncTopbarKpis();
+}
+
+function isOnlyMyRecordsEnabled() {
+  const val = localStorage.getItem(STORAGE_KEYS.ONLY_MY_RECORDS);
+  return val === null ? true : val === "true";
+}
+
+function setOnlyMyRecordsEnabled(enabled) {
+  localStorage.setItem(STORAGE_KEYS.ONLY_MY_RECORDS, enabled ? "true" : "false");
+  if (chkOnlyMyRecords) chkOnlyMyRecords.checked = enabled;
+  if (chkSettingsOnlyMyRecords) chkSettingsOnlyMyRecords.checked = enabled;
+}
+
+function renderUsersUI() {
+  const users = getUsersList();
+  const active = getActiveUser();
+
+  if (activeUserSelect) {
+    activeUserSelect.innerHTML = users
+      .map((u) => `<option value="${u.replace(/"/g, "&quot;")}" ${u === active ? "selected" : ""}>${u}</option>`)
+      .join("");
+  }
+
+  const usersCountChip = document.getElementById("settingsUsersCountChip");
+  if (usersCountChip) {
+    usersCountChip.textContent = `${users.length} ${users.length === 1 ? "utilizador" : "utilizadores"}`;
+  }
+
+  const settingsUsersList = document.getElementById("settingsUsersList");
+  if (settingsUsersList) {
+    settingsUsersList.innerHTML = "";
+    users.forEach((u) => {
+      const li = document.createElement("li");
+      if (u === active) li.className = "is-active-user";
+      li.innerHTML = `
+        <span><strong>${u}</strong> ${u === active ? '<span class="chip chip-ok" style="margin-left:6px;">Ativo</span>' : ""}</span>
+        <div style="display:flex; gap:6px;">
+          ${u !== active ? `<button type="button" class="btn btn-secondary btn-small btn-select-user">Selecionar</button>` : ""}
+          ${users.length > 1 ? `<button type="button" class="btn btn-ghost btn-small btn-del-user">Remover</button>` : ""}
+        </div>
+      `;
+      const btnSel = li.querySelector(".btn-select-user");
+      if (btnSel) {
+        btnSel.addEventListener("click", async () => {
+          setActiveUser(u);
+          await refreshCaseTree();
+          showBanner(`Utilizador ativo alterado para: ${u}`);
+        });
+      }
+      const btnDel = li.querySelector(".btn-del-user");
+      if (btnDel) {
+        btnDel.addEventListener("click", async () => {
+          const updated = getUsersList().filter((item) => item !== u);
+          saveUsersList(updated);
+          if (getActiveUser() === u) {
+            setActiveUser(updated[0]);
+          } else {
+            renderUsersUI();
+          }
+          await refreshCaseTree();
+          showBanner(`Utilizador "${u}" removido.`);
+        });
+      }
+      settingsUsersList.appendChild(li);
+    });
+  }
+}
+
+// --- NAVEGAÇÃO ENTRE COCKPIT E CONFIGURAÇÕES ---
+function switchMainView(viewName, focusCol = "all") {
+  document.querySelectorAll(".nav-item").forEach((n) => n.classList.remove("active"));
+  if (viewName === "settings") {
+    cockpitView.classList.add("hidden");
+    settingsView.classList.remove("hidden");
+    document.querySelector('.nav-item[data-view="settings"]')?.classList.add("active");
+    syncSettingsPanelStatus();
+  } else {
+    settingsView.classList.add("hidden");
+    cockpitView.classList.remove("hidden");
+    document.body.classList.remove("focus-col1", "focus-col2", "focus-col3");
+    if (focusCol !== "all") {
+      document.body.classList.add(`focus-${focusCol}`);
+    }
+    document
+      .querySelector(`.nav-item[data-view="cockpit"][data-focus="${focusCol}"]`)
+      ?.classList.add("active");
+  }
+}
+
+async function syncSettingsPanelStatus() {
+  const folderNameEl = document.getElementById("settingsFolderName");
+  const folderPermEl = document.getElementById("settingsFolderPerm");
+  const netChip = document.getElementById("settingsNetStatusChip");
+
+  if (sharedDirHandle) {
+    const hasPerm = await verifyDirPermission(sharedDirHandle, false);
+    if (folderNameEl) folderNameEl.textContent = sharedDirHandle.name;
+    if (folderPermEl) {
+      folderPermEl.textContent = hasPerm
+        ? "Ativa (Leitura e Escrita autorizadas)"
+        : "Pendente de reautorização nesta sessão (clique em Reativar Permissão)";
+    }
+    if (netChip) {
+      netChip.textContent = hasPerm ? "Ligada" : "Reativar";
+      netChip.className = hasPerm ? "chip chip-ok" : "chip chip-warn";
+    }
+  } else {
+    if (folderNameEl) folderNameEl.textContent = "Nenhuma pasta de rede selecionada (Modo Local)";
+    if (folderPermEl) folderPermEl.textContent = "Sem pasta associada";
+    if (netChip) {
+      netChip.textContent = "Não ligada";
+      netChip.className = "chip chip-warn";
+    }
+  }
+
+  const hasKey = Boolean(apiKeyInput.value.trim());
+  const apiChip = document.getElementById("settingsApiChip");
+  const topApiChip = document.getElementById("topbarApiStatus");
+  const topModelChip = document.getElementById("topbarModelBadge");
+
+  if (apiChip) {
+    apiChip.textContent = hasKey ? "Chave configurada" : "Sem chave";
+    apiChip.className = hasKey ? "chip chip-ok" : "chip chip-warn";
+  }
+  if (topApiChip) {
+    topApiChip.textContent = hasKey ? "API: Configurada" : "API: Sem chave";
+    topApiChip.className = hasKey ? "chip chip-ok" : "chip chip-warn";
+  }
+  if (topModelChip) {
+    topModelChip.textContent = modelSelect.value;
+  }
+}
+
 function updateNetworkStatus() {
   if (navigator.onLine) {
     networkBadge.textContent = "Online";
@@ -119,6 +304,7 @@ function updateNetworkFolderBadge(connected, label = "") {
     networkFolderStatus.className = "net-folder-pill warn";
     networkFolderStatus.title = "Clique para ligar ou reautorizar a pasta partilhada da rede";
   }
+  syncSettingsPanelStatus();
 }
 
 function recalculateDeadlineIfNeeded(force = false) {
@@ -131,9 +317,14 @@ function recalculateDeadlineIfNeeded(force = false) {
 }
 
 function syncTopbarKpis() {
+  const kpiOp = document.getElementById("kpiOperator");
   const kpiChk = document.getElementById("kpiChecklist");
   const kpiConf = document.getElementById("kpiConfidence");
   const kpiDeadline = document.getElementById("kpiDeadline");
+
+  if (kpiOp) {
+    kpiOp.textContent = getActiveUser();
+  }
   if (kpiChk) {
     const total = currentChecklist.length || 6;
     const done = currentChecklist.filter((i) => i.presente).length;
@@ -173,6 +364,7 @@ function createNewCaseState() {
   prazoDiasInput.value = "10";
   dataEnvioEmailInput.value = "";
   dataLimiteInput.value = addBusinessDaysISO(today, 10);
+  if (operadorInput) operadorInput.value = getActiveUser();
   assinaturaInput.value = "";
   emailBodyInput.value = "";
   ramoDecisaoSelect.value = "pedido_dados";
@@ -222,7 +414,6 @@ async function refreshCaseTree() {
 
   if (sharedDirHandle && (await verifyDirPermission(sharedDirHandle, false))) {
     entries = await rebuildNetworkIndex(sharedDirHandle);
-    // Sincronizar metadados da árvore de rede para o cache local IndexedDB
     for (const item of entries) {
       const localExisting = await getRecord("expedientes", item.id);
       if (!localExisting || (item.updated_at && item.updated_at > (localExisting.updated_at || ""))) {
@@ -230,7 +421,7 @@ async function refreshCaseTree() {
           const pkg = await readPackageFromNetworkLocation(sharedDirHandle, item.folder, item.fileName);
           await applyImportedPackage(pkg, localExisting ? localExisting.id : null);
         } catch {
-          // Continuar mesmo se um ficheiro estiver bloqueado
+          // Ignorar
         }
       }
     }
@@ -247,6 +438,7 @@ async function refreshCaseTree() {
         data_envio_email: c.data_envio_email || "",
         data_limite_resposta: c.data_limite_resposta || "",
         prazo_dias_uteis: c.prazo_dias_uteis || 10,
+        operador_responsavel: c.operador_responsavel || "",
         estado: st,
         folder: fInfo.folder,
         fileName: c.network_file_name || null,
@@ -254,6 +446,14 @@ async function refreshCaseTree() {
       };
     });
     entries.sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
+  }
+
+  // Filtrar registos por utilizador ativo se a opção estiver ligada
+  if (isOnlyMyRecordsEnabled()) {
+    const activeUser = getActiveUser();
+    entries = entries.filter(
+      (e) => !e.operador_responsavel || e.operador_responsavel === activeUser
+    );
   }
 
   renderCaseTree(entries);
@@ -328,6 +528,7 @@ function renderCaseTree(entries) {
         `;
 
         leafBtn.addEventListener("click", async () => {
+          switchMainView("cockpit", "all");
           await openCaseFromTree(item);
         });
 
@@ -369,7 +570,7 @@ async function refreshAuditLogs() {
   const logs = await getByExpedienteId("audit_log", currentCaseId);
   logs.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
   auditLogList.innerHTML = logs
-    .map((l) => `<li><code>${l.timestamp.slice(0, 19)}</code> [${l.device_id}] <strong>${l.acao}</strong>: ${l.detalhe_sem_pii}</li>`)
+    .map((l) => `<li><code>${l.timestamp.slice(0, 19)}</code> [${l.operador || l.device_id}] <strong>${l.acao}</strong>: ${l.detalhe_sem_pii}</li>`)
     .join("");
 }
 
@@ -387,6 +588,8 @@ async function saveCurrentCase(estadoOverride = null, syncNetwork = true) {
   }
 
   stateBadge.textContent = mappedState;
+  const owner = (operadorInput && operadorInput.value.trim()) || getActiveUser();
+  if (operadorInput) operadorInput.value = owner;
 
   const expRecord = {
     id: currentCaseId,
@@ -397,6 +600,7 @@ async function saveCurrentCase(estadoOverride = null, syncNetwork = true) {
     prazo_dias_uteis: Number(prazoDiasInput.value) || 10,
     data_envio_email: dataEnvioEmailInput.value,
     data_limite_resposta: dataLimiteInput.value,
+    operador_responsavel: owner,
     assinatura_seccao: assinaturaInput.value.trim(),
     texto_expediente: emailBodyInput.value,
     ramo_decisao: ramo,
@@ -424,7 +628,7 @@ async function saveCurrentCase(estadoOverride = null, syncNetwork = true) {
     ...drafts
   });
 
-  await appendAuditLog(currentCaseId, "GUARDADO", `Estado: ${mappedState} | Limite: ${expRecord.data_limite_resposta || "-"}`);
+  await appendAuditLog(currentCaseId, "GUARDADO", `Estado: ${mappedState} | Limite: ${expRecord.data_limite_resposta || "-"}`, owner);
 
   if (syncNetwork && sharedDirHandle && (await verifyDirPermission(sharedDirHandle, false))) {
     const pkg = await buildCasePackage(currentCaseId);
@@ -480,6 +684,7 @@ async function loadCaseById(id) {
   prazoDiasInput.value = exp.prazo_dias_uteis || 10;
   dataEnvioEmailInput.value = exp.data_envio_email || "";
   dataLimiteInput.value = exp.data_limite_resposta || "";
+  if (operadorInput) operadorInput.value = exp.operador_responsavel || getActiveUser();
   assinaturaInput.value = exp.assinatura_seccao || "";
   emailBodyInput.value = exp.texto_expediente || "";
   stateBadge.textContent = exp.estado || "INGESTAO_SIOP_D";
@@ -521,9 +726,14 @@ async function loadCaseById(id) {
 function stripForbiddenSectionName(text) {
   if (!text) return "";
   return text
-    .replace(/^(?:Com os melhores cumprimentos,?[\r\n]+)?(?:A\s+)?Sec[çc][ãa]o\s+de\s+Policiamento\s+e\s+Justi[çc]a\.?[\r\n]*/gim, "")
+    .replace(/^(?:Com os melhores cumprimentos,?[
+]+)?(?:A\s+)?Sec[çc][ãa]o\s+de\s+Policiamento\s+e\s+Justi[çc]a\.?[
+]*/gim, "")
     .replace(/(?:A\s+)?Sec[çc][ãa]o\s+de\s+Policiamento\s+e\s+Justi[çc]a/gi, "")
-    .replace(/\n{3,}/g, "\n\n")
+    .replace(/
+{3,}/g, "
+
+")
     .trim();
 }
 
@@ -553,19 +763,147 @@ function applyParecerToUI(structured, markdownReport) {
   syncTopbarKpis();
 }
 
-// Eventos
-document.getElementById("btnClearKey").addEventListener("click", () => {
-  apiKeyInput.value = "";
-  showBanner("Chave API removida da memória.");
+// --- LIGAÇÃO À PASTA DE REDE ---
+async function connectOrAuthorizeNetworkDir(forceNewPicker = false) {
+  if (!window.showDirectoryPicker) {
+    showBanner("O navegador atual não suporta seleção direta de pasta. Use Exportar/Importar Pacote.", true);
+    return;
+  }
+  try {
+    if (!forceNewPicker && sharedDirHandle) {
+      const ok = await verifyDirPermission(sharedDirHandle, true);
+      if (ok) {
+        updateNetworkFolderBadge(true, sharedDirHandle.name);
+        await refreshCaseTree();
+        showBanner(`Pasta de rede reativada: ${sharedDirHandle.name}`);
+        return;
+      }
+    }
+    sharedDirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+    await saveNetworkDirHandle(sharedDirHandle);
+    updateNetworkFolderBadge(true, sharedDirHandle.name);
+    await refreshCaseTree();
+    showBanner(`Pasta partilhada ligada: ${sharedDirHandle.name}`);
+  } catch {
+    showBanner("Ligação à pasta de rede cancelada.");
+  }
+}
+
+// --- EVENTOS DE CONFIGURAÇÕES & ADMINISTRAÇÃO ---
+document.getElementById("btnOpenSettingsTop")?.addEventListener("click", () => switchMainView("settings"));
+document.getElementById("btnQuickSettingsUser")?.addEventListener("click", () => switchMainView("settings"));
+document.getElementById("btnBackToCockpit")?.addEventListener("click", () => switchMainView("cockpit", "all"));
+
+document.getElementById("btnSettingsPickFolder")?.addEventListener("click", () => connectOrAuthorizeNetworkDir(true));
+document.getElementById("btnSettingsReauthFolder")?.addEventListener("click", () => connectOrAuthorizeNetworkDir(false));
+document.getElementById("btnSettingsDisconnectFolder")?.addEventListener("click", async () => {
+  await clearSavedNetworkDirHandle();
+  sharedDirHandle = null;
+  updateNetworkFolderBadge(false);
+  await refreshCaseTree();
+  showBanner("Pasta de rede desligada deste posto.");
 });
 
+document.getElementById("btnSaveApiSettings")?.addEventListener("click", () => {
+  const key = apiKeyInput.value.trim();
+  const model = modelSelect.value;
+  localStorage.setItem(STORAGE_KEYS.SAVED_MODEL, model);
+  if (chkRememberApiKey?.checked && key) {
+    localStorage.setItem(STORAGE_KEYS.SAVED_API_KEY, key);
+  } else {
+    localStorage.removeItem(STORAGE_KEYS.SAVED_API_KEY);
+  }
+  syncSettingsPanelStatus();
+  showBanner(`Configuração API guardada (Modelo: ${model}).`);
+});
+
+document.getElementById("btnClearKey")?.addEventListener("click", () => {
+  apiKeyInput.value = "";
+  localStorage.removeItem(STORAGE_KEYS.SAVED_API_KEY);
+  if (chkRememberApiKey) chkRememberApiKey.checked = false;
+  syncSettingsPanelStatus();
+  showBanner("Chave API removida.");
+});
+
+document.getElementById("btnAddUser")?.addEventListener("click", async () => {
+  const input = document.getElementById("newUserNameInput");
+  const name = (input?.value || "").trim();
+  if (!name) {
+    showBanner("Indique o nome/posto do utilizador a adicionar.", true);
+    return;
+  }
+  const users = getUsersList();
+  if (!users.includes(name)) {
+    users.push(name);
+    saveUsersList(users);
+  }
+  setActiveUser(name);
+  if (input) input.value = "";
+  await refreshCaseTree();
+  showBanner(`Utilizador "${name}" adicionado e selecionado.`);
+});
+
+activeUserSelect?.addEventListener("change", async () => {
+  setActiveUser(activeUserSelect.value);
+  await refreshCaseTree();
+  showBanner(`Utilizador ativo: ${activeUserSelect.value}`);
+});
+
+chkOnlyMyRecords?.addEventListener("change", async () => {
+  setOnlyMyRecordsEnabled(chkOnlyMyRecords.checked);
+  await refreshCaseTree();
+});
+
+chkSettingsOnlyMyRecords?.addEventListener("change", async () => {
+  setOnlyMyRecordsEnabled(chkSettingsOnlyMyRecords.checked);
+  await refreshCaseTree();
+});
+
+// Repor apenas cache local
+document.getElementById("btnResetLocalDb")?.addEventListener("click", async () => {
+  const ok = window.confirm(
+    "Confirma a limpeza de todos os registos locais (IndexedDB) neste posto? A pasta de rede e os utilizadores serão mantidos."
+  );
+  if (!ok) return;
+  await clearAllLocalRecords();
+  createNewCaseState();
+  await refreshCaseTree();
+  showBanner("Cache local limpa com sucesso.");
+});
+
+// Repor Base no Estado Original (Fábrica: local + rede se ligada)
+document.getElementById("btnFactoryResetAll")?.addEventListener("click", async () => {
+  const hasNet = sharedDirHandle && (await verifyDirPermission(sharedDirHandle, false));
+  const msg = hasNet
+    ? `ATENÇÃO: Esta ação vai apagar TODOS os registos locais E remover todos os ficheiros de expedientes (.secpol.json) das 4 subpastas na pasta de rede "${sharedDirHandle.name}", repondo a base no estado original. Deseja continuar?`
+    : "ATENÇÃO: Esta ação vai apagar TODOS os registos locais e repor a base no estado original (zero expedientes). Deseja continuar?";
+
+  if (!window.confirm(msg)) return;
+
+  await clearAllLocalRecords();
+  let netDeleted = 0;
+  if (hasNet) {
+    netDeleted = await wipeNetworkRepository(sharedDirHandle);
+  }
+  createNewCaseState();
+  await refreshCaseTree();
+  showBanner(
+    hasNet
+      ? `Base reposta no estado original (local limpo e ${netDeleted} ficheiros removidos na pasta de rede).`
+      : "Base local reposta no estado original."
+  );
+});
+
+// --- EVENTOS PRINCIPAIS DO COCKPIT ---
 document.getElementById("btnNewCase").addEventListener("click", async () => {
+  switchMainView("cockpit", "all");
   createNewCaseState();
   await refreshCaseTree();
   showBanner("Novo expediente iniciado.");
 });
 
 document.getElementById("btnLoadFixture").addEventListener("click", async () => {
+  switchMainView("cockpit", "all");
   const res = await fetch("./tests/fixtures-anonimizadas.json");
   const fixtures = await res.json();
   const sample = fixtures[0];
@@ -623,6 +961,11 @@ document.getElementById("btnAnalyze").addEventListener("click", async () => {
     showBanner("Cole ou arraste o conteúdo da mensagem antes de analisar.", true);
     return;
   }
+  if (!apiKeyInput.value.trim()) {
+    showBanner("Configure primeiro a Chave API Gemini no separador Configurações & Admin.", true);
+    switchMainView("settings");
+    return;
+  }
 
   const btn = document.getElementById("btnAnalyze");
   btn.disabled = true;
@@ -666,7 +1009,7 @@ document.getElementById("btnAnalyze").addEventListener("click", async () => {
 
     const nextState = RAMO_TO_STATE[structured.ramo_decisao] || "AGUARDA_RESPOSTA_EMAIL";
     await saveCurrentCase(nextState, true);
-    await appendAuditLog(currentCaseId, "TRIAGEM_IA_CONCLUIDA", `Classificação: ${structured.classificacao}`);
+    await appendAuditLog(currentCaseId, "TRIAGEM_IA_CONCLUIDA", `Classificação: ${structured.classificacao}`, getActiveUser());
     await refreshAuditLogs();
     showBanner("Triagem jurídico-operacional concluída e sincronizada.");
   } catch (err) {
@@ -687,46 +1030,18 @@ ramoDecisaoSelect.addEventListener("change", async () => {
   syncTopbarKpis();
 });
 
-async function connectOrAuthorizeNetworkDir(forceNewPicker = false) {
-  if (!window.showDirectoryPicker) {
-    showBanner("O navegador atual não suporta seleção direta de pasta. Use Exportar/Importar Pacote.", true);
-    return;
-  }
-  try {
-    if (!forceNewPicker && sharedDirHandle) {
-      const ok = await verifyDirPermission(sharedDirHandle, true);
-      if (ok) {
-        updateNetworkFolderBadge(true, sharedDirHandle.name);
-        await refreshCaseTree();
-        showBanner(`Pasta de rede reativada: ${sharedDirHandle.name}`);
-        return;
-      }
-    }
-    sharedDirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
-    await saveNetworkDirHandle(sharedDirHandle);
-    updateNetworkFolderBadge(true, sharedDirHandle.name);
-    await refreshCaseTree();
-    showBanner(`Pasta partilhada ligada: ${sharedDirHandle.name}`);
-  } catch {
-    showBanner("Ligação à pasta de rede cancelada.");
-  }
-}
-
 document.getElementById("btnShareDir").addEventListener("click", () => connectOrAuthorizeNetworkDir(true));
 if (networkFolderStatus) {
   networkFolderStatus.addEventListener("click", () => connectOrAuthorizeNetworkDir(false));
 }
-const btnRefreshTree = document.getElementById("btnRefreshTree");
-if (btnRefreshTree) {
-  btnRefreshTree.addEventListener("click", async () => {
-    if (sharedDirHandle && !(await verifyDirPermission(sharedDirHandle, false))) {
-      await connectOrAuthorizeNetworkDir(false);
-      return;
-    }
-    await refreshCaseTree();
-    showBanner("Árvore de expedientes atualizada.");
-  });
-}
+document.getElementById("btnRefreshTree")?.addEventListener("click", async () => {
+  if (sharedDirHandle && !(await verifyDirPermission(sharedDirHandle, false))) {
+    await connectOrAuthorizeNetworkDir(false);
+    return;
+  }
+  await refreshCaseTree();
+  showBanner("Árvore de expedientes atualizada.");
+});
 
 document.getElementById("btnExportPackage").addEventListener("click", async () => {
   try {
@@ -815,7 +1130,7 @@ document.querySelectorAll(".btn-collapse").forEach((btn) => {
   });
 });
 
-// Barra lateral recolhível, navegação por foco e FAB
+// Barra lateral recolhível, navegação e FAB
 const btnToggleSidebar = document.getElementById("btnToggleSidebar");
 if (btnToggleSidebar) {
   btnToggleSidebar.addEventListener("click", () => {
@@ -826,24 +1141,18 @@ if (btnToggleSidebar) {
 
 document.querySelectorAll(".nav-item").forEach((item) => {
   item.addEventListener("click", () => {
-    document.querySelectorAll(".nav-item").forEach((n) => n.classList.remove("active"));
-    item.classList.add("active");
+    const view = item.dataset.view || "cockpit";
     const focus = item.dataset.focus || "all";
-    document.body.classList.remove("focus-col1", "focus-col2", "focus-col3");
-    if (focus !== "all") {
-      document.body.classList.add(`focus-${focus}`);
-    }
+    switchMainView(view, focus);
   });
 });
 
-const btnFabAnalyze = document.getElementById("btnFabAnalyze");
-if (btnFabAnalyze) {
-  btnFabAnalyze.addEventListener("click", () => {
-    document.getElementById("btnAnalyze")?.click();
-  });
-}
+document.getElementById("btnFabAnalyze")?.addEventListener("click", () => {
+  switchMainView("cockpit", "all");
+  document.getElementById("btnAnalyze")?.click();
+});
 
-// Arrastar e largar mensagem de e-mail diretamente para o campo Conteúdo da Mensagem
+// Arrastar e largar mensagem de e-mail
 const emailDropZone = document.getElementById("emailDropZone");
 const emailFilePicker = document.getElementById("emailFilePicker");
 const btnPickEmailFile = document.getElementById("btnPickEmailFile");
@@ -944,7 +1253,7 @@ const btnListModels = document.getElementById("btnListModels");
 if (btnListModels) {
   btnListModels.addEventListener("click", async () => {
     btnListModels.disabled = true;
-    btnListModels.textContent = "...";
+    btnListModels.textContent = "A consultar...";
     try {
       const models = await listAvailableModels(apiKeyInput.value);
       if (!models.length) {
@@ -964,12 +1273,14 @@ if (btnListModels) {
       if (!models.some((m) => m.name === currentVal) && preferred) {
         modelSelect.value = preferred.name;
       }
+      localStorage.setItem(STORAGE_KEYS.SAVED_MODEL, modelSelect.value);
+      syncSettingsPanelStatus();
       showBanner(`Modelos atualizados (${models.length}): selecionado ${modelSelect.value}.`);
     } catch (err) {
       showBanner(err.message, true);
     } finally {
       btnListModels.disabled = false;
-      btnListModels.textContent = "Modelos";
+      btnListModels.textContent = "Consultar Modelos API";
     }
   });
 }
@@ -985,6 +1296,20 @@ if ("serviceWorker" in navigator) {
 (async function initApp() {
   deviceBadge.textContent = `Posto: ${getOrCreateDeviceId()}`;
   updateNetworkStatus();
+
+  // Restaurar configurações guardadas
+  const savedApiKey = localStorage.getItem(STORAGE_KEYS.SAVED_API_KEY);
+  if (savedApiKey) {
+    apiKeyInput.value = savedApiKey;
+    if (chkRememberApiKey) chkRememberApiKey.checked = true;
+  }
+  const savedModel = localStorage.getItem(STORAGE_KEYS.SAVED_MODEL);
+  if (savedModel && Array.from(modelSelect.options).some((o) => o.value === savedModel)) {
+    modelSelect.value = savedModel;
+  }
+
+  setOnlyMyRecordsEnabled(isOnlyMyRecordsEnabled());
+  renderUsersUI();
   createNewCaseState();
 
   const savedHandle = await loadSavedNetworkDirHandle();
@@ -1001,5 +1326,6 @@ if ("serviceWorker" in navigator) {
   }
 
   await refreshCaseTree();
+  await syncSettingsPanelStatus();
   syncTopbarKpis();
 })();
