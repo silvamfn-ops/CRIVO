@@ -1,0 +1,7 @@
+# Segurança e RGPD: Nunca versionar chaves API nem pacotes de expedientes
+.env
+.env.*
+*.secpol.json
+caso-*.json
+.DS_Store
+Thumbs.db

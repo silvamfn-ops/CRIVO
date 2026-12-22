@@ -47,6 +47,7 @@
         <input type="file" id="fileImportPackage" accept=".json,.secpol.json" hidden />
       </label>
       <button id="btnShareDir" type="button" class="btn btn-ghost" title="Selecionar pasta partilhada SMB (Chromium/Edge)">Pasta Rede</button>
+      <button id="btnLayoutMode" type="button" class="btn btn-ghost" title="Alternar disposição das colunas (Auto / Vertical Empilhado / Horizontal)">Vista: Auto</button>
     </div>
   </nav>
 
@@ -56,7 +57,7 @@
     <!-- COLUNA 1: FONTE SIOP-D & CHECKLIST -->
     <section class="panel" aria-label="Fonte SIOP-D e Dados Mínimos">
       <div class="panel-header">
-        <h2>1. Entrada SIOP-D & Evidências</h2>
+        <h2>1. Entrada SIOP-D & Evidências</h2><div class="panel-header-actions"><button type="button" class="btn-collapse" data-target="col1" title="Recolher/Expandir painel">▾</button></div>
         <span id="stateBadge" class="state-pill">INGESTAO_SIOP_D</span>
       </div>
 
@@ -127,7 +128,7 @@
     <!-- COLUNA 2: PARECER TÉCNICO & RAMO OPERACIONAL -->
     <section class="panel" aria-label="Parecer Técnico de Triagem">
       <div class="panel-header">
-        <h2>2. Parecer Técnico & Decisão</h2>
+        <h2>2. Parecer Técnico & Decisão</h2><div class="panel-header-actions"><button type="button" class="btn-collapse" data-target="col2" title="Recolher/Expandir painel">▾</button></div>
         <span id="confidenceBadge" class="chip">Confiança: ---</span>
       </div>
 
@@ -184,7 +185,7 @@
     <!-- COLUNA 3: EDITOR DE MINUTAS & GUARDRAILS -->
     <section class="panel" aria-label="Editor de Minutas e Guardrails">
       <div class="panel-header">
-        <h2>3. Minutas & Guardrails</h2>
+        <h2>3. Minutas & Guardrails</h2><div class="panel-header-actions"><button type="button" class="btn-collapse" data-target="col3" title="Recolher/Expandir painel">▾</button></div>
         <span id="guardrailStatusBadge" class="chip">Sem texto</span>
       </div>
 
