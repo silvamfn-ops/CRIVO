@@ -80,6 +80,7 @@ const chkRememberApiKey = document.getElementById("chkRememberApiKey");
 const cockpitView = document.getElementById("cockpitView");
 const settingsView = document.getElementById("settingsView");
 
+const nupProcessoInput = document.getElementById("nupProcessoInput");
 const refSiopInput = document.getElementById("refSiopInput");
 const nupInput = document.getElementById("nupInput");
 const dataRececaoInput = document.getElementById("dataRececaoInput");
@@ -357,6 +358,7 @@ function createNewCaseState() {
   currentNetworkMeta = { folder: null, fileName: null, loadedRemoteUpdatedAt: null };
 
   const today = new Date().toISOString().slice(0, 10);
+  if (nupProcessoInput) nupProcessoInput.value = "";
   refSiopInput.value = "";
   nupInput.value = "";
   dataRececaoInput.value = today;
@@ -432,6 +434,7 @@ async function refreshCaseTree() {
       const fInfo = mapStateToFolderInfo(st);
       return {
         id: c.id,
+        nup_processo: c.nup_processo || "",
         ref_siop_d: c.ref_siop_d || c.id,
         nup_registo: c.nup_registo || "",
         data_rececao: c.data_rececao || "",
@@ -459,7 +462,7 @@ async function refreshCaseTree() {
   const searchQ = (document.getElementById("treeSearchInput")?.value || "").trim().toLowerCase();
   if (searchQ) {
     entries = entries.filter((e) => {
-      const hay = `${e.ref_siop_d || ""} ${e.nup_registo || ""} ${e.data_rececao || ""} ${e.data_limite_resposta || ""} ${e.id || ""}`.toLowerCase();
+      const hay = `${e.nup_processo || ""} ${e.ref_siop_d || ""} ${e.nup_registo || ""} ${e.data_rececao || ""} ${e.data_limite_resposta || ""} ${e.id || ""}`.toLowerCase();
       return hay.includes(searchQ);
     });
   }
@@ -538,18 +541,20 @@ function renderCaseTree(entries) {
           }
         }
 
-        const refLabel = item.ref_siop_d || item.id;
-        const nupText = item.nup_registo ? ` • ${item.nup_registo}` : "";
+        const nupPrimary = (item.nup_processo || item.nup_registo || "").trim() || item.id;
+        const assuntoText = (item.ref_siop_d || "").trim();
+        const fileDocHint = item.nup_registo ? `FileDoc: ${item.nup_registo}` : "";
         const dateHint = item.data_limite_resposta && group.state === "AGUARDA_RESPOSTA_EMAIL"
           ? item.data_limite_resposta.slice(5)
           : (item.data_rececao ? item.data_rececao.slice(5) : "");
 
-        leafBtn.title = `${refLabel}${nupText}
+        leafBtn.title = `${nupPrimary}${assuntoText ? ` — ${assuntoText}` : ""}${fileDocHint ? ` (${fileDocHint})` : ""}
 Receção: ${item.data_rececao || "-"} | Limite: ${item.data_limite_resposta || "-"}`;
         leafBtn.innerHTML = `
           <span class="win-leaf-main">
             ${WIN_DOC_SVG}
-            <span class="tree-leaf-ref">${refLabel}${nupText}</span>
+            <span class="tree-leaf-nup">${nupPrimary}</span>
+            ${assuntoText ? `<span class="tree-leaf-assunto">${assuntoText}</span>` : ""}
           </span>
           ${slaBadgeHtml || `<span class="tree-leaf-sub">${dateHint}</span>`}
         `;
@@ -601,6 +606,16 @@ async function refreshAuditLogs() {
     .join("");
 }
 
+function validateRequiredFileDoc() {
+  const val = (nupInput?.value || "").trim();
+  if (!val) {
+    showBanner("O campo Nº FileDoc é de preenchimento obrigatório.", true);
+    nupInput?.focus();
+    return false;
+  }
+  return true;
+}
+
 async function saveCurrentCase(estadoOverride = null, syncNetwork = true) {
   const ramo = ramoDecisaoSelect.value;
   const mappedState = estadoOverride || (stateBadge.textContent && stateBadge.textContent !== "INGESTAO_SIOP_D" ? stateBadge.textContent : RAMO_TO_STATE[ramo]);
@@ -620,6 +635,7 @@ async function saveCurrentCase(estadoOverride = null, syncNetwork = true) {
 
   const expRecord = {
     id: currentCaseId,
+    nup_processo: (nupProcessoInput?.value || "").trim(),
     ref_siop_d: refSiopInput.value.trim(),
     nup_registo: nupInput.value.trim(),
     data_rececao: dataRececaoInput.value,
@@ -704,6 +720,7 @@ async function loadCaseById(id) {
   if (!exp) return;
 
   currentCaseId = exp.id;
+  if (nupProcessoInput) nupProcessoInput.value = exp.nup_processo || "";
   refSiopInput.value = exp.ref_siop_d || "";
   nupInput.value = exp.nup_registo || "";
   dataRececaoInput.value = exp.data_rececao || "";
@@ -959,6 +976,7 @@ document.getElementById("evidenceFileInput").addEventListener("change", async (e
 });
 
 document.getElementById("btnSaveLocal").addEventListener("click", async () => {
+  if (!validateRequiredFileDoc()) return;
   const saved = await saveCurrentCase(null, true);
   const netMsg = sharedDirHandle ? ` e sincronizado na rede (${mapStateToFolderInfo(saved.estado).folder})` : " localmente";
   showBanner(`Expediente guardado${netMsg}.`);
@@ -994,6 +1012,11 @@ document.getElementById("btnAnalyze").addEventListener("click", async () => {
   btn.textContent = "A analisar...";
   stateBadge.textContent = "TRIAGEM_IA";
 
+  if (!validateRequiredFileDoc()) {
+    btn.disabled = false;
+    btn.textContent = "Analisar Triagem (IA)";
+    return;
+  }
   try {
     const context = await saveCurrentCase("TRIAGEM_IA", false);
     context.anexos_meta = currentEvidences;

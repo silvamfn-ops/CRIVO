@@ -73,7 +73,7 @@
         <div id="networkFolderStatus" class="net-folder-pill warn">Rede: Não ligada (Local)</div>
 
         <div class="win-tree-search-wrap">
-          <input id="treeSearchInput" type="search" class="win-tree-search" placeholder="Filtrar Ref, NUP ou data..." aria-label="Filtrar expedientes na árvore" />
+          <input id="treeSearchInput" type="search" class="win-tree-search" placeholder="Filtrar NUP, FileDoc, Assunto ou data..." aria-label="Filtrar expedientes na árvore" />
         </div>
 
         <div id="caseTreeContainer" class="case-tree win-tree" role="tree" aria-label="Expedientes agrupados por pasta"></div>
@@ -149,14 +149,18 @@
           </div>
 
           <div class="panel-body">
-            <div class="grid-2">
+            <div class="grid-3">
               <label class="field">
-                <span>Ref. SIOP-D</span>
-                <input type="text" id="refSiopInput" placeholder="Ex.: E83503-202604" />
+                <span>NUP</span>
+                <input type="text" id="nupProcessoInput" placeholder="Ex.: 198/26.0T9LSB" />
               </label>
               <label class="field">
-                <span>NUP / Registo Secção</span>
-                <input type="text" id="nupInput" placeholder="[inserir NUP/registo da Secção]" />
+                <span>Nº FileDoc *</span>
+                <input type="text" id="nupInput" required placeholder="[inserir Nº FileDoc]" />
+              </label>
+              <label class="field">
+                <span>Assunto</span>
+                <input type="text" id="refSiopInput" placeholder="Ex.: Património, relações financeiras..." />
               </label>
             </div>
 

@@ -251,6 +251,7 @@ export async function rebuildNetworkIndex(rootHandle) {
         const exp = pkg.expediente || {};
         entries.push({
           id: exp.id,
+          nup_processo: exp.nup_processo || "",
           ref_siop_d: exp.ref_siop_d || exp.id,
           nup_registo: exp.nup_registo || "",
           data_rececao: exp.data_rececao || "",
