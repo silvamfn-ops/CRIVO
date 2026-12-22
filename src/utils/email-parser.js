@@ -28,7 +28,7 @@ function stripHtml(html) {
 }
 
 function extractHeader(headersText, name) {
-  const re = new RegExp(`^${name}:\s*([^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*)`, "im");
+  const re = new RegExp(`^${name}:\\s*([^\\r\\n]*(?:\\r?\\n[ \\t]+[^\\r\\n]*)*)`, "im");
   const m = headersText.match(re);
   return m ? m[1].replace(/\r?\n[ \t]+/g, " ").trim() : "";
 }
@@ -94,24 +94,85 @@ function parseEmlText(text) {
   return { subject, from, date, text: fullText };
 }
 
+const NOISE_LINE_RE = /^(Mime-Version|Received|DKIM-Signature|ARC-|Authentication-Results|Received-SPF|Return-Path|Delivered-To|Message-ID|Thread-Topic|Thread-Index|Content-Type|Content-Transfer-Encoding|Content-Language|Accept-Language|X-MS-|X-Microsoft-|X-Forefront-|X-OriginatorOrg|X-EOP|X-Proofpoint|X-Spam|X-Mailer|List-Unsubscribe|Boundary=|charset=|Root Entry|__properties_version|__substg1\.0_|__nameid_version|IPM\.Note|SMTP|EX:|\/O=)/i;
+
+function isLikelyHeaderOrMachineNoise(line) {
+  const s = line.trim();
+  if (!s) return true;
+  if (NOISE_LINE_RE.test(s)) return true;
+  // Linhas sem espaços muito longas (hashes, tokens base64, IDs internos)
+  if (!s.includes(" ") && s.length > 28) return true;
+  // Pares chave=valor técnicos típicos de cabeçalhos SMTP/SPF/DKIM
+  if (/^[a-z0-9_-]+=[^\s]{6,}/i.test(s) && (s.includes(";") || s.includes("="))) return true;
+  // Demasiados caracteres de controlo/pontuação técnica
+  const letters = (s.match(/[A-Za-zÀ-ÿ]/g) || []).length;
+  if (letters < s.length * 0.45) return true;
+  return false;
+}
+
+function cleanMsgBlock(rawBlock) {
+  const lines = rawBlock
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.length >= 3 && !isLikelyHeaderOrMachineNoise(l));
+
+  return lines.join("\n");
+}
+
 function extractReadableStringsFromMsg(buffer) {
-  // Extração local best-effort para ficheiros .msg (Outlook OLE2/CFB) sem dependências externas
-  const utf16 = new TextDecoder("utf-16le", { fatal: false }).decode(new Uint8Array(buffer));
-  const matches = utf16.match(/[\u0020-\u007E\u00C0-\u024F\r\n\t]{12,}/g) || [];
-  const filtered = matches
-    .map((s) => s.trim())
-    .filter((s) => !/^(Root Entry|__properties_version|__substg1\.0_|__nameid_version)/i.test(s));
+  const bytes = new Uint8Array(buffer);
 
-  const unique = Array.from(new Set(filtered));
-  const joined = unique.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  // 1. Extrair blocos UTF-16LE (onde o Outlook guarda Assunto, Remetente e Corpo PR_BODY_W)
+  const utf16 = new TextDecoder("utf-16le", { fatal: false }).decode(bytes);
+  const utf16Chunks = utf16.match(/[\u0020-\u007E\u00C0-\u024F\r\n\t]{16,}/g) || [];
 
-  if (joined.length >= 40) {
-    return joined.slice(0, 12000);
+  const cleanedChunks = [];
+  for (const chunk of utf16Chunks) {
+    const cleaned = cleanMsgBlock(chunk);
+    if (cleaned.length >= 15) {
+      cleanedChunks.push(cleaned);
+    }
   }
 
-  const latin = new TextDecoder("latin1", { fatal: false }).decode(new Uint8Array(buffer));
-  const asciiMatches = latin.match(/[ -~]{16,}/g) || [];
-  return asciiMatches.join("\n").slice(0, 8000).trim();
+  // Ordenar privilegiando blocos com frases longas (corpo da mensagem) e remover duplicados
+  const unique = [];
+  const seen = new Set();
+  for (const block of cleanedChunks) {
+    const key = block.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(block);
+    }
+  }
+
+  // Separar linhas curtas (assunto/remetente) de parágrafos longos (corpo)
+  const headersOrShort = unique.filter((b) => b.length < 140 && b.includes(" "));
+  const bodyBlocks = unique.filter((b) => b.length >= 140);
+
+  const combined = [...headersOrShort.slice(0, 6), ...bodyBlocks]
+    .join("\n\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  if (combined.length >= 40) {
+    return combined.slice(0, 14000);
+  }
+
+  // 2. Fallback Latin-1 / UTF-8 caso o .msg tenha corpo em ANSI/HTML comprimido
+  const latin = new TextDecoder("latin1", { fatal: false }).decode(bytes);
+  const htmlMatch = latin.match(/<html[\s\S]*?<\/html>/i);
+  if (htmlMatch) {
+    const stripped = stripHtml(htmlMatch[0]);
+    if (stripped.length >= 30) return stripped.slice(0, 14000);
+  }
+
+  const asciiChunks = latin.match(/[ -~\xC0-\xFF\r\n]{20,}/g) || [];
+  const fallbackCleaned = asciiChunks
+    .map(cleanMsgBlock)
+    .filter((s) => s.length >= 20 && s.includes(" "));
+
+  return Array.from(new Set(fallbackCleaned)).join("\n\n").slice(0, 10000).trim();
 }
 
 export async function parseDroppedMessageFile(file) {
@@ -137,7 +198,7 @@ export async function parseDroppedMessageFile(file) {
   } else if (lower.endsWith(".msg")) {
     format = "MSG (Outlook)";
     parsedText = extractReadableStringsFromMsg(buffer);
-    warning = "Ficheiro .msg extraído em modo local aproximado; confirme sempre o texto integral antes da triagem.";
+    warning = "Ficheiro .msg extraído com filtro anti-cabeçalhos; confirme o texto antes da triagem.";
   } else if (lower.endsWith(".html") || lower.endsWith(".htm")) {
     format = "HTML";
     const raw = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
