@@ -255,6 +255,15 @@ async function loadCaseById(id) {
   syncTopbarKpis();
 }
 
+function stripForbiddenSectionName(text) {
+  if (!text) return "";
+  return text
+    .replace(/^(?:Com os melhores cumprimentos,?[\r\n]+)?(?:A\s+)?Sec[çc][ãa]o\s+de\s+Policiamento\s+e\s+Justi[çc]a\.?[\r\n]*/gim, "")
+    .replace(/(?:A\s+)?Sec[çc][ãa]o\s+de\s+Policiamento\s+e\s+Justi[çc]a/gi, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function applyParecerToUI(structured, markdownReport) {
   outClassificacao.textContent = structured.classificacao || "---";
   outNatureza.textContent = structured.natureza_ilicito || "---";
@@ -355,18 +364,28 @@ document.getElementById("btnAnalyze").addEventListener("click", async () => {
       userPrompt
     });
 
-    applyParecerToUI(structured, markdownReport);
+    const cleanedReport = stripForbiddenSectionName(markdownReport);
+    const rawMinutas = structured.minutas || {};
+    const cleanedMinutas = {
+      email: stripForbiddenSectionName(rawMinutas.email),
+      auto_noticia: stripForbiddenSectionName(rawMinutas.auto_noticia),
+      oficio_envio: stripForbiddenSectionName(rawMinutas.oficio_envio),
+      arquivamento: stripForbiddenSectionName(rawMinutas.arquivamento)
+    };
+    structured.minutas = cleanedMinutas;
+
+    applyParecerToUI(structured, cleanedReport);
 
     await putRecord("pareceres", {
       id: `par-${currentCaseId}`,
       expediente_id: currentCaseId,
       structured,
-      markdownReport,
+      markdownReport: cleanedReport,
       created_at: new Date().toISOString()
     });
 
     const preferredTab = RAMO_TO_TAB[structured.ramo_decisao] || "email";
-    draftsEditor.setDrafts(structured.minutas || {}, preferredTab);
+    draftsEditor.setDrafts(cleanedMinutas, preferredTab);
 
     const nextState = RAMO_TO_STATE[structured.ramo_decisao] || "REVISAO_HUMANA";
     await saveCurrentCase(nextState);

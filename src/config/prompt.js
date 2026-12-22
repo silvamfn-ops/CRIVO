@@ -27,7 +27,7 @@ Avaliar presença ou ausência de:
 6. Vontade processual: Manifestação expressa de procedimento criminal, quando exigível por lei.
 
 # Regras para Comunicações Externas (E-mail e Ofícios)
-- Proibições lexicais: Não usar "impulso processual" (usar "prosseguimento do expediente" ou "tramitação"). Na minuta de e-mail ao denunciante, não referir a Polícia Judiciária.
+- Proibições lexicais: Não usar "impulso processual" (usar "prosseguimento do expediente" ou "tramitação") nem a expressão "Secção de Policiamento e Justiça" (ou "A Secção de Policiamento e Justiça") em qualquer texto, assinatura ou minuta. Na minuta de e-mail ao denunciante, não referir a Polícia Judiciária.
 - Fidelidade ao contexto: Usar apenas dados do input; manter marcadores como \`[inserir NUP/registo da Secção]\` quando faltarem elementos.
 - Estrutura do E-mail ao Denunciante: Abrir com "Exmo./Exma." (ou fórmula neutra) e acusar receção com data de referência; indicar apreciação liminar, apuramento de competência e eventual remessa ao MP; pedir dados em lista numerada com títulos em negrito e prazo explícito; fecho sóbrio sem assinatura inventada (salvo se fornecida).
 
@@ -81,7 +81,7 @@ export function buildUserPrompt(context) {
 - nup_registo: ${nup}
 - fase_triagem: ${context.fase_triagem || "inicial"}
 - prazo_dias_uteis: ${prazo}
-- assinatura_seccao: ${assinatura}
+- assinatura_seccao: ${assinatura} (se vazia ou omitida, não inserir qualquer assinatura institucional)
 
 # Anexos Registados
 ${anexos}

@@ -20,6 +20,10 @@ export function validateDraft(tipoMinuta, texto) {
     errors.push("Proibição lexical: não utilizar 'impulso processual' (preferir 'prosseguimento do expediente' ou 'tramitação').");
   }
 
+  if (/(?:a\s+)?sec[çc][ãa]o\s+de\s+policiamento\s+e\s+justi[çc]a/i.test(content)) {
+    errors.push("Proibição lexical: não utilizar 'A Secção de Policiamento e Justiça' nos textos gerados.");
+  }
+
   if (tipoMinuta === "email" && (/pol[ií]cia\s+judici[aá]ria/i.test(content) || /\bPJ\b/.test(content))) {
     errors.push("Restrição institucional: não referir a Polícia Judiciária (PJ) na minuta de e-mail ao denunciante.");
   }
