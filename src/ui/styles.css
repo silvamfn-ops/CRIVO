@@ -450,3 +450,33 @@ body.focus-col3 .panel:not(#col3) { display: none; }
   .sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--sidebar-border); }
   .sidebar-footer { margin-top: 4px; }
 }
+
+.dropzone-wrap {
+  position: relative;
+  border-radius: 9px;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.dropzone-wrap.is-dragover textarea {
+  border: 2px dashed var(--accent);
+  background: #f0fdf4;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.16);
+}
+.dropzone-hint {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.dropzone-hint .link-btn {
+  background: none;
+  border: none;
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+}

@@ -17,6 +17,7 @@ import {
 import { analyzeExpediente } from "./ai/gemini-client.js";
 import { getDefaultChecklist, renderChecklist } from "./ui/checklist.js";
 import { DraftsEditor } from "./ui/drafts-editor.js";
+import { parseDroppedMessageFile } from "./utils/email-parser.js";
 
 const RAMO_TO_STATE = {
   pedido_dados: "AGUARDA_RESPOSTA_EMAIL",
@@ -513,6 +514,104 @@ const btnFabAnalyze = document.getElementById("btnFabAnalyze");
 if (btnFabAnalyze) {
   btnFabAnalyze.addEventListener("click", () => {
     document.getElementById("btnAnalyze")?.click();
+  });
+}
+
+
+// Arrastar e largar mensagem de e-mail diretamente para o campo Conteúdo da Mensagem
+const emailDropZone = document.getElementById("emailDropZone");
+const emailFilePicker = document.getElementById("emailFilePicker");
+const btnPickEmailFile = document.getElementById("btnPickEmailFile");
+
+async function ingestEmailFile(file) {
+  const parsed = await parseDroppedMessageFile(file);
+  const currentText = emailBodyInput.value.trim();
+
+  if (parsed.text) {
+    emailBodyInput.value = currentText
+      ? `${currentText}\n\n--- Mensagem importada (${parsed.name}) ---\n${parsed.text}`
+      : parsed.text;
+  }
+
+  if (parsed.date && !dataRececaoInput.value) {
+    dataRececaoInput.value = parsed.date;
+  }
+
+  if (!refSiopInput.value.trim()) {
+    const baseName = file.name.replace(/\.[^.]+$/, "");
+    if (baseName) refSiopInput.value = baseName.slice(0, 40);
+  }
+
+  const alreadyExists = currentEvidences.some((ev) => ev.sha256 === parsed.sha256);
+  if (!alreadyExists) {
+    currentEvidences.push({
+      id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      nome: parsed.name,
+      mime: file.type || "message/rfc822",
+      tamanho_bytes: parsed.size,
+      sha256: parsed.sha256
+    });
+    renderEvidences();
+  }
+
+  if (parsed.warning) {
+    showBanner(`${parsed.format}: ${parsed.warning}`, true);
+  } else if (parsed.text) {
+    showBanner(`E-mail carregado (${parsed.format}): ${parsed.name}`);
+  } else {
+    showBanner(`Ficheiro ${parsed.name} anexado com SHA-256, mas sem texto legível automático. Cole o conteúdo manualmente.`, true);
+  }
+}
+
+if (emailDropZone) {
+  ["dragenter", "dragover"].forEach((evtName) => {
+    emailDropZone.addEventListener(evtName, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      emailDropZone.classList.add("is-dragover");
+    });
+  });
+
+  ["dragleave", "dragend"].forEach((evtName) => {
+    emailDropZone.addEventListener(evtName, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      emailDropZone.classList.remove("is-dragover");
+    });
+  });
+
+  emailDropZone.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    emailDropZone.classList.remove("is-dragover");
+
+    const dt = e.dataTransfer;
+    if (!dt) return;
+
+    if (dt.files && dt.files.length > 0) {
+      for (const file of dt.files) {
+        await ingestEmailFile(file);
+      }
+      return;
+    }
+
+    const droppedText = dt.getData("text/plain") || dt.getData("text/uri-list") || "";
+    if (droppedText.trim()) {
+      const cur = emailBodyInput.value.trim();
+      emailBodyInput.value = cur ? `${cur}\n\n${droppedText.trim()}` : droppedText.trim();
+      showBanner("Conteúdo arrastado inserido no expediente.");
+    }
+  });
+}
+
+if (btnPickEmailFile && emailFilePicker) {
+  btnPickEmailFile.addEventListener("click", () => emailFilePicker.click());
+  emailFilePicker.addEventListener("change", async (e) => {
+    const files = Array.from(e.target.files || []);
+    for (const file of files) {
+      await ingestEmailFile(file);
+    }
+    e.target.value = "";
   });
 }
 

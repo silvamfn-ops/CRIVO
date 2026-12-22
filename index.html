@@ -148,10 +148,15 @@
               <input type="text" id="assinaturaInput" placeholder="Opcional (não inventar se omitida)" />
             </label>
 
-            <label class="field">
-              <span>Conteúdo da Mensagem / Expediente</span>
-              <textarea id="emailBodyInput" rows="9" placeholder="Cole aqui o texto integral da participação ou resposta do denunciante..."></textarea>
-            </label>
+            <div class="field dropzone-wrap" id="emailDropZone">
+              <label for="emailBodyInput"><span>Conteúdo da Mensagem / Expediente</span></label>
+              <textarea id="emailBodyInput" rows="9" placeholder="Cole aqui o texto integral da participação ou arraste um e-mail (.eml, .msg, .txt, .html)..."></textarea>
+              <div class="dropzone-hint">
+                <span>Arraste um ficheiro de e-mail para aqui (regista também o SHA-256 nos anexos).</span>
+                <button type="button" id="btnPickEmailFile" class="link-btn">Selecionar ficheiro</button>
+                <input type="file" id="emailFilePicker" accept=".eml,.msg,.txt,.html,.htm" hidden />
+              </div>
+            </div>
 
             <div class="evidence-box">
               <div class="evidence-header">

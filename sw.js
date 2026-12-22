@@ -1,9 +1,10 @@
-const CACHE_NAME = "secpolai-shell-v3";
+const CACHE_NAME = "secpolai-shell-v4";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./src/app.js",
+  "./src/utils/email-parser.js",
   "./src/config/prompt.js",
   "./src/storage/db.js",
   "./src/storage/crypto.js",
