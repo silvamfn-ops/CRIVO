@@ -3,7 +3,7 @@
 Aplicação Web Progressiva (PWA) **Local-First** em JavaScript puro (ES Modules, sem dependências externas) para triagem de expediente digital SIOP-D, verificação de suficiência probatória e geração controlada de minutas operacionais.
 
 ## Estrutura do Projeto
-- `index.html`: Interface Cockpit de 3 colunas (Fonte/Checklist, Parecer/Decisão, Minutas/Guardrails).
+- `index.html`: Interface com barra lateral recolhível, KPIs e Cockpit de 3 colunas (adaptável a monitor vertical).
 - `manifest.webmanifest` & `sw.js`: Suporte PWA instalável e funcionamento *offline*.
 - `src/config/prompt.js`: Prompt jurídico-operacional PT-PT e parâmetros de contexto.
 - `src/storage/db.js`: Persistência local independente em IndexedDB (`secpolai_db`) + `device_id` único por posto.

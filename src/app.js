@@ -38,7 +38,6 @@ let currentEvidences = [];
 let sharedDirHandle = null;
 let pendingImport = null;
 
-// Elementos DOM
 const deviceBadge = document.getElementById("deviceBadge");
 const networkBadge = document.getElementById("networkBadge");
 const apiKeyInput = document.getElementById("apiKeyInput");
@@ -84,10 +83,28 @@ function showBanner(msg, isError = false) {
 function updateNetworkStatus() {
   if (navigator.onLine) {
     networkBadge.textContent = "Online";
-    networkBadge.className = "chip chip-ok";
+    networkBadge.className = "meta-pill ok";
   } else {
-    networkBadge.textContent = "Offline (Local-First)";
-    networkBadge.className = "chip chip-warn";
+    networkBadge.textContent = "Offline";
+    networkBadge.className = "meta-pill";
+  }
+}
+
+function syncTopbarKpis() {
+  const kpiChk = document.getElementById("kpiChecklist");
+  const kpiConf = document.getElementById("kpiConfidence");
+  const kpiGuard = document.getElementById("kpiGuardrails");
+  if (kpiChk) {
+    const total = currentChecklist.length || 6;
+    const done = currentChecklist.filter((i) => i.presente).length;
+    kpiChk.textContent = `${done}/${total}`;
+  }
+  if (kpiConf) {
+    kpiConf.textContent = (confidenceBadge.textContent || "Confiança: ---").replace("Confiança: ", "");
+  }
+  if (kpiGuard) {
+    const badge = document.getElementById("guardrailStatusBadge");
+    kpiGuard.textContent = badge ? badge.textContent : "---";
   }
 }
 
@@ -117,6 +134,7 @@ function createNewCaseState() {
   renderEvidences();
   refreshChecklist();
   draftsEditor.setDrafts({});
+  syncTopbarKpis();
 }
 
 function renderEvidences() {
@@ -133,13 +151,14 @@ function refreshChecklist() {
   renderChecklist(checklistContainer, currentChecklist, (idx, checked) => {
     currentChecklist[idx].presente = checked;
     refreshChecklist();
+    syncTopbarKpis();
   });
 }
 
 async function refreshSavedCasesDropdown() {
   const cases = await getAllRecords("expedientes");
   cases.sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
-  savedCasesSelect.innerHTML = '<option value="">-- Expedientes Locais (IndexedDB) --</option>';
+  savedCasesSelect.innerHTML = '<option value="">-- IndexedDB --</option>';
   cases.forEach((c) => {
     const opt = document.createElement("option");
     opt.value = c.id;
@@ -197,6 +216,7 @@ async function saveCurrentCase(estadoOverride = null) {
   await appendAuditLog(currentCaseId, "GUARDADO_LOCAL", `Estado: ${estado} | Fase: ${expRecord.fase_triagem}`);
   await refreshSavedCasesDropdown();
   await refreshAuditLogs();
+  syncTopbarKpis();
   return expRecord;
 }
 
@@ -231,6 +251,7 @@ async function loadCaseById(id) {
   draftsEditor.setDrafts(minutas || {}, RAMO_TO_TAB[exp.ramo_decisao] || "email");
 
   await refreshAuditLogs();
+  syncTopbarKpis();
 }
 
 function applyParecerToUI(structured, markdownReport) {
@@ -256,6 +277,7 @@ function applyParecerToUI(structured, markdownReport) {
   }
 
   outFullMarkdown.textContent = markdownReport || "";
+  syncTopbarKpis();
 }
 
 // Eventos
@@ -428,13 +450,12 @@ document.getElementById("btnConfirmMerge").addEventListener("click", async () =>
   showBanner("Registo local atualizado com o pacote importado.");
 });
 
-
 // Gestão de orientação e vista vertical/horizontal
 const btnLayoutMode = document.getElementById("btnLayoutMode");
 const LAYOUT_MODES = ["auto", "vertical", "horizontal"];
 const LAYOUT_LABELS = {
   auto: "Vista: Auto",
-  vertical: "Vista: Vertical (Empilhada)",
+  vertical: "Vista: Vertical",
   horizontal: "Vista: 3 Colunas"
 };
 
@@ -467,6 +488,34 @@ document.querySelectorAll(".btn-collapse").forEach((btn) => {
   });
 });
 
+// Barra lateral recolhível, navegação por foco e FAB
+const btnToggleSidebar = document.getElementById("btnToggleSidebar");
+if (btnToggleSidebar) {
+  btnToggleSidebar.addEventListener("click", () => {
+    const collapsed = document.body.classList.toggle("sidebar-collapsed");
+    btnToggleSidebar.textContent = collapsed ? "⟩" : "⟨";
+  });
+}
+
+document.querySelectorAll(".nav-item").forEach((item) => {
+  item.addEventListener("click", () => {
+    document.querySelectorAll(".nav-item").forEach((n) => n.classList.remove("active"));
+    item.classList.add("active");
+    const focus = item.dataset.focus || "all";
+    document.body.classList.remove("focus-col1", "focus-col2", "focus-col3");
+    if (focus !== "all") {
+      document.body.classList.add(`focus-${focus}`);
+    }
+  });
+});
+
+const btnFabAnalyze = document.getElementById("btnFabAnalyze");
+if (btnFabAnalyze) {
+  btnFabAnalyze.addEventListener("click", () => {
+    document.getElementById("btnAnalyze")?.click();
+  });
+}
+
 // Inicialização
 window.addEventListener("online", updateNetworkStatus);
 window.addEventListener("offline", updateNetworkStatus);
@@ -479,3 +528,4 @@ deviceBadge.textContent = `Posto: ${getOrCreateDeviceId()}`;
 updateNetworkStatus();
 createNewCaseState();
 refreshSavedCasesDropdown();
+syncTopbarKpis();

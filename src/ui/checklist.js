@@ -1,10 +1,10 @@
 const DEFAULT_ITEMS = [
-  { categoria: "Identificação do denunciante", present: false, detalhe: "Nome, CC/BI, morada, contacto, qualidade", critico: true },
-  { categoria: "Cronologia e local", present: false, detalhe: "Data/hora e freguesia/concelho", critico: true },
-  { categoria: "Narrativa factual", present: false, detalhe: "Autoria, ação, meios e prejuízo", critico: true },
-  { categoria: "Suspeitos/Arguidos", present: false, detalhe: "Identificação, matrícula, IBAN, perfil/URL", critico: false },
-  { categoria: "Meios de prova", present: false, detalhe: "Testemunhas, faturas, logs/cabeçalhos, vídeos", critico: false },
-  { categoria: "Vontade processual", present: false, detalhe: "Manifestação expressa de queixa (se exigível)", critico: true }
+  { categoria: "Identificação do denunciante", presente: false, detalhe: "Nome, CC/BI, morada, contacto, qualidade", critico: true },
+  { categoria: "Cronologia e local", presente: false, detalhe: "Data/hora e freguesia/concelho", critico: true },
+  { categoria: "Narrativa factual", presente: false, detalhe: "Autoria, ação, meios e prejuízo", critico: true },
+  { categoria: "Suspeitos/Arguidos", presente: false, detalhe: "Identificação, matrícula, IBAN, perfil/URL", critico: false },
+  { categoria: "Meios de prova", presente: false, detalhe: "Testemunhas, faturas, logs/cabeçalhos, vídeos", critico: false },
+  { categoria: "Vontade processual", presente: false, detalhe: "Manifestação expressa de queixa (se exigível)", critico: true }
 ];
 
 export function getDefaultChecklist() {

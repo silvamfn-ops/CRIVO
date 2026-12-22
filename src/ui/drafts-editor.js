@@ -119,9 +119,7 @@ export class DraftsEditor {
     if (!text.trim()) {
       this.statusBadgeEl.textContent = "Vazia";
       this.statusBadgeEl.className = "chip";
-      return;
-    }
-    if (!validation.valid) {
+    } else if (!validation.valid) {
       this.statusBadgeEl.textContent = `Bloqueada (${validation.errors.length} erro)`;
       this.statusBadgeEl.className = "chip chip-err";
     } else if (validation.pendingPlaceholders.length > 0) {
@@ -131,6 +129,8 @@ export class DraftsEditor {
       this.statusBadgeEl.textContent = "Validada";
       this.statusBadgeEl.className = "chip chip-ok";
     }
+    const kpiGuard = document.getElementById("kpiGuardrails");
+    if (kpiGuard) kpiGuard.textContent = this.statusBadgeEl.textContent;
   }
 
   renderAlerts(validation) {
