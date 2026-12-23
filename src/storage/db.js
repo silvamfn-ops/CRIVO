@@ -111,3 +111,13 @@ export async function clearAllLocalRecords() {
     tx.onerror = () => reject(tx.error);
   });
 }
+
+export async function deleteRecord(storeName, id) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, "readwrite");
+    tx.objectStore(storeName).delete(id);
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error);
+  });
+}

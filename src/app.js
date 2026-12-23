@@ -6,6 +6,7 @@ import {
   getAllRecords,
   getByExpedienteId,
   appendAuditLog,
+  deleteRecord,
   clearAllLocalRecords
 } from "./storage/db.js";
 import { sha256HexFromBuffer } from "./storage/crypto.js";
@@ -69,6 +70,8 @@ let currentMessages = [];
 let currentUltimaMensagemIgnoradaId = null;
 let currentDecisoesArquivamento = [];
 let activeArchiveSuggestion = null;
+let analysisStale = false;
+let removedEvidenceIds = [];
 let sharedDirHandle = null;
 let pendingImport = null;
 let currentNetworkMeta = { folder: null, fileName: null, loadedRemoteUpdatedAt: null };
@@ -370,6 +373,9 @@ function createNewCaseState() {
   currentUltimaMensagemIgnoradaId = null;
   currentDecisoesArquivamento = [];
   activeArchiveSuggestion = null;
+  analysisStale = false;
+  removedEvidenceIds = [];
+  updateAnalysisStaleBadge();
   renderThreadUI();
   const clDt = document.getElementById("closureDateTimeInput");
   const clTg = document.getElementById("closureTargetInput");
@@ -562,6 +568,68 @@ function checkAndPromptArchiveSuggestion({ forceOpen = false } = {}) {
   return sugestao;
 }
 
+
+function updateAnalysisStaleBadge() {
+  const btnAnalyze = document.getElementById("btnAnalyze");
+  const badge = document.getElementById("confidenceBadge");
+  if (analysisStale) {
+    if (btnAnalyze) btnAnalyze.textContent = "Reanalisar Triagem (IA)";
+    if (badge && !badge.textContent.includes("Desatualizado")) {
+      badge.className = "chip chip-warn";
+      badge.title = "Foram alterados ou removidos anexos após a última análise.";
+    }
+  } else {
+    if (btnAnalyze && btnAnalyze.textContent === "Reanalisar Triagem (IA)") {
+      btnAnalyze.textContent = "Analisar Triagem (IA)";
+    }
+  }
+}
+
+async function removeAttachment(evId, { reanalyze = false } = {}) {
+  const ev = currentEvidences.find((item) => item.id === evId);
+  if (!ev) return;
+
+  const confirmMsg = reanalyze
+    ? `Remover o anexo "${ev.nome}" e executar uma nova análise de triagem (IA)?`
+    : `Remover o anexo "${ev.nome}" deste expediente?`;
+  if (!window.confirm(confirmMsg)) return;
+
+  currentEvidences = currentEvidences.filter((item) => item.id !== evId);
+  if (ev.categoria === "peca_encerramento") {
+    currentClosureFile = null;
+    renderClosureUI();
+  }
+  removedEvidenceIds.push(evId);
+
+  try {
+    await deleteRecord("evidencias_meta", evId);
+    await deleteRecord("evidencias_blobs", evId);
+  } catch {
+    // Ignorar se não existir no IndexedDB
+  }
+
+  analysisStale = true;
+  renderEvidences();
+  updateAnalysisStaleBadge();
+
+  await appendAuditLog(
+    currentCaseId,
+    "ANEXO_REMOVIDO",
+    `Removido: ${ev.nome} (SHA-256: ${(ev.sha256 || "").slice(0, 12)})`,
+    getActiveUser()
+  );
+
+  await saveCurrentCase(null, true);
+  await refreshAuditLogs();
+
+  if (reanalyze) {
+    showBanner(`Anexo "${ev.nome}" removido. A iniciar nova análise...`);
+    document.getElementById("btnAnalyze")?.click();
+  } else {
+    showBanner(`Anexo "${ev.nome}" removido. Clique em "Reanalisar Triagem (IA)" para atualizar o parecer.`, true);
+  }
+}
+
 function renderEvidences() {
   if (!currentEvidences.length) {
     evidenceList.innerHTML = '<li class="muted">Nenhum anexo associado.</li>';
@@ -570,15 +638,23 @@ function renderEvidences() {
   evidenceList.innerHTML = currentEvidences
     .map((ev) => {
       const sizeKb = ev.tamanho_bytes ? ` (${Math.max(1, Math.round(ev.tamanho_bytes / 1024))} KB)` : "";
-      const actionBtn = ev.has_blob || ev.network_subpath
-        ? `<button type="button" class="link-btn btn-open-ev" data-ev-id="${ev.id}" style="margin-left:8px;">Abrir / Descarregar</button>`
+      const openBtn = ev.has_blob || ev.network_subpath
+        ? `<button type="button" class="link-btn btn-open-ev" data-ev-id="${ev.id}" style="margin-left:8px;">Abrir</button>`
         : `<span class="muted" style="margin-left:6px; font-size:11px;">(só hash &gt;5MB)</span>`;
-      return `<li><strong>${ev.nome}</strong>${sizeKb} — SHA-256: <code>${ev.sha256.slice(0, 16)}…</code>${actionBtn}</li>`;
+      const removeBtn = `<button type="button" class="link-btn btn-del-ev" data-ev-id="${ev.id}" style="margin-left:6px; color:#b91c1c;">Remover</button>`;
+      const removeReanalyzeBtn = `<button type="button" class="link-btn btn-del-reanalyze-ev" data-ev-id="${ev.id}" style="margin-left:6px;">Remover e Reanalisar</button>`;
+      return `<li><strong>${ev.nome}</strong>${sizeKb} — SHA-256: <code>${(ev.sha256 || "").slice(0, 16)}…</code>${openBtn}${removeBtn}${removeReanalyzeBtn}</li>`;
     })
     .join("");
 
   evidenceList.querySelectorAll(".btn-open-ev").forEach((btn) => {
     btn.addEventListener("click", () => openOrDownloadAttachment(btn.dataset.evId));
+  });
+  evidenceList.querySelectorAll(".btn-del-ev").forEach((btn) => {
+    btn.addEventListener("click", () => removeAttachment(btn.dataset.evId, { reanalyze: false }));
+  });
+  evidenceList.querySelectorAll(".btn-del-reanalyze-ev").forEach((btn) => {
+    btn.addEventListener("click", () => removeAttachment(btn.dataset.evId, { reanalyze: true }));
   });
 }
 
@@ -1036,6 +1112,8 @@ async function saveCurrentCase(estadoOverride = null, syncNetwork = true) {
     },
     ultima_mensagem_ignorada_id: currentUltimaMensagemIgnoradaId,
     auditoria_decisoes_arquivamento: currentDecisoesArquivamento,
+    anexos_removidos_ids: removedEvidenceIds,
+    analise_desatualizada: analysisStale,
     network_folder: currentNetworkMeta.folder,
     network_file_name: currentNetworkMeta.fileName,
     updated_at: new Date().toISOString()
@@ -1167,6 +1245,9 @@ async function loadCaseById(id) {
   currentMessages = Array.isArray(exp.mensagens_cronologicas) ? sortCronologiaMensagens(exp.mensagens_cronologicas) : [];
   currentUltimaMensagemIgnoradaId = exp.ultima_mensagem_ignorada_id || null;
   currentDecisoesArquivamento = Array.isArray(exp.auditoria_decisoes_arquivamento) ? exp.auditoria_decisoes_arquivamento : [];
+  removedEvidenceIds = Array.isArray(exp.anexos_removidos_ids) ? exp.anexos_removidos_ids : [];
+  analysisStale = Boolean(exp.analise_desatualizada);
+  updateAnalysisStaleBadge();
   renderThreadUI();
 
   currentClosureFile = null;
@@ -1533,6 +1614,9 @@ document.getElementById("btnAnalyze").addEventListener("click", async () => {
     };
     structured.minutas = cleanedMinutas;
 
+    analysisStale = false;
+    removedEvidenceIds = [];
+    updateAnalysisStaleBadge();
     applyParecerToUI(structured, cleanedReport);
 
     await putRecord("pareceres", {
