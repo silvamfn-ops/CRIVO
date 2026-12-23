@@ -778,7 +778,244 @@ const WIN_FOLDER_OPEN_SVG = `<svg class="win-folder-icon" viewBox="0 0 16 16" ar
 const WIN_DOC_SVG = `<svg class="win-file-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="#e2e8f0" d="M3 1.5h6.5L13 5v9.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1z"/><path fill="#94a3b8" d="M9.5 1.5V5H13L9.5 1.5z"/><path fill="#475569" d="M4.5 7.5h6v1h-6zm0 2.5h6v1h-6zm0 2.5h4v1h-4z"/></svg>`;
 const WIN_ROOT_SVG = `<svg class="win-folder-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5" fill="#38bdf8"/><rect x="3" y="9.5" width="10" height="2" rx="0.5" fill="#0f172a"/><circle cx="11.5" cy="10.5" r="0.7" fill="#22c55e"/></svg>`;
 
+function extractYearMonthParts(item) {
+  const raw = (item.data_rececao || item.data_limite_resposta || item.updated_at || "").trim();
+  const m = raw.match(/^(\d{4})-(\d{2})/);
+  if (m) {
+    return { year: m[1], month: m[2], ymKey: `${m[1]}-${m[2]}` };
+  }
+  return { year: "Sem data", month: "00", ymKey: "sem-data" };
+}
+
+function formatMonthLabel(month) {
+  const map = {
+    "01": "01 · Jan",
+    "02": "02 · Fev",
+    "03": "03 · Mar",
+    "04": "04 · Abr",
+    "05": "05 · Mai",
+    "06": "06 · Jun",
+    "07": "07 · Jul",
+    "08": "08 · Ago",
+    "09": "09 · Set",
+    "10": "10 · Out",
+    "11": "11 · Nov",
+    "12": "12 · Dez"
+  };
+  return map[month] || month;
+}
+
+function buildLeafButton(item, groupState) {
+  const leafBtn = document.createElement("button");
+  leafBtn.type = "button";
+  leafBtn.className = `tree-leaf ${item.id === currentCaseId ? "active" : ""}`;
+  leafBtn.setAttribute("role", "treeitem");
+
+  const nupPrimary = (item.nup_processo || item.nup_registo || "").trim() || item.id;
+  const fileDocLabel = (item.nup_registo || "").trim() || nupPrimary;
+  const assuntoText = (item.ref_siop_d || "").trim();
+
+  let metaSuffix = "";
+  let slaClass = "";
+  if (groupState === "AGUARDA_RESPOSTA_EMAIL" && item.data_limite_resposta) {
+    const rem = remainingBusinessDays(item.data_limite_resposta);
+    if (rem !== null) {
+      metaSuffix = String(rem);
+      if (rem < 0) slaClass = "sla-exp";
+      else if (rem <= 2) slaClass = "sla-warn";
+      else slaClass = "sla-ok";
+    } else {
+      metaSuffix = item.data_limite_resposta.slice(5);
+    }
+  } else {
+    metaSuffix = (item.data_rececao || item.updated_at || "").slice(5, 10) || "-";
+  }
+
+  leafBtn.title = `FileDoc: ${fileDocLabel}${item.nup_processo ? ` | NUP: ${item.nup_processo}` : ""}${assuntoText ? ` | Assunto: ${assuntoText}` : ""}
+Receção: ${item.data_rececao || "-"} | Limite: ${item.data_limite_resposta || "-"}`;
+
+  leafBtn.innerHTML = `
+    <span class="win-tree-branch" aria-hidden="true"></span>
+    <span class="win-leaf-main">
+      ${WIN_DOC_SVG}
+      <span class="tree-leaf-inline">${fileDocLabel} <span class="tree-leaf-sep">|</span> <span class="tree-leaf-meta ${slaClass}">${metaSuffix}</span></span>
+    </span>
+  `;
+
+  leafBtn.addEventListener("click", async () => {
+    switchMainView("cockpit", "all");
+    await openCaseFromTree(item);
+  });
+
+  return leafBtn;
+}
+
 function renderCaseTree(entries, meta = {}) {
+  if (!caseTreeContainer) return;
+  caseTreeContainer.innerHTML = "";
+
+  const totalBeforeFilter = meta.totalBeforeFilter ?? entries.length;
+  const hiddenByFilter = Math.max(0, totalBeforeFilter - entries.length);
+
+  const rootName = sharedDirHandle ? sharedDirHandle.name : "Repositório Local (SIOP-D)";
+  const rootHeader = document.createElement("div");
+  rootHeader.className = "win-tree-root";
+  rootHeader.innerHTML = `${WIN_ROOT_SVG}<span class="tree-leaf-ref" title="${rootName}">${rootName}</span><span class="tree-count">${entries.length}</span>`;
+  caseTreeContainer.appendChild(rootHeader);
+
+  if (sharedDirHandle && meta.networkReadOk === false) {
+    const permNotice = document.createElement("button");
+    permNotice.type = "button";
+    permNotice.className = "btn btn-accent btn-small btn-block";
+    permNotice.style.margin = "6px 0";
+    permNotice.textContent = `Autorizar leitura de "${sharedDirHandle.name}"`;
+    permNotice.addEventListener("click", () => connectOrAuthorizeNetworkDir(false));
+    caseTreeContainer.appendChild(permNotice);
+  } else if (hiddenByFilter > 0) {
+    const filterNotice = document.createElement("button");
+    filterNotice.type = "button";
+    filterNotice.className = "btn btn-dark-outline btn-small btn-block";
+    filterNotice.style.margin = "6px 0";
+    filterNotice.textContent = `Mostrar +${hiddenByFilter} registo(s) de outros operadores`;
+    filterNotice.addEventListener("click", async () => {
+      setOnlyMyRecordsEnabled(false);
+      await refreshCaseTree();
+    });
+    caseTreeContainer.appendChild(filterNotice);
+  }
+
+  for (const group of STATE_FOLDERS) {
+    const groupItems = entries.filter((e) => e.estado === group.state);
+    const isCollapsed = collapsedGroups.has(group.state);
+    const groupEl = document.createElement("div");
+    groupEl.className = `tree-group ${isCollapsed ? "is-collapsed" : ""}`;
+
+    const headerBtn = document.createElement("button");
+    headerBtn.type = "button";
+    headerBtn.className = "tree-group-header";
+    headerBtn.setAttribute("role", "treeitem");
+    headerBtn.setAttribute("aria-expanded", String(!isCollapsed));
+    headerBtn.title = `${group.folder} (${groupItems.length})`;
+    headerBtn.innerHTML = `
+      <span class="tree-group-title">
+        <span class="win-chevron">${isCollapsed ? "▸" : "▾"}</span>
+        ${isCollapsed ? WIN_FOLDER_CLOSED_SVG : WIN_FOLDER_OPEN_SVG}
+        <span class="tree-leaf-ref">${group.folder}</span>
+      </span>
+      <span class="tree-count">${groupItems.length}</span>
+    `;
+    headerBtn.addEventListener("click", () => {
+      if (collapsedGroups.has(group.state)) {
+        collapsedGroups.delete(group.state);
+      } else {
+        collapsedGroups.add(group.state);
+      }
+      renderCaseTree(entries, meta);
+    });
+
+    const childrenEl = document.createElement("div");
+    childrenEl.className = "tree-children";
+    childrenEl.setAttribute("role", "group");
+
+    if (!groupItems.length) {
+      childrenEl.innerHTML = `<div class="tree-empty">(pasta vazia)</div>`;
+    } else if (groupItems.length <= 2) {
+      for (const item of groupItems) {
+        childrenEl.appendChild(buildLeafButton(item, group.state));
+      }
+    } else {
+      // Agrupar por Ano e Mês quando há vários expedientes na categoria
+      const byYear = new Map();
+      for (const item of groupItems) {
+        const { year, month } = extractYearMonthParts(item);
+        if (!byYear.has(year)) byYear.set(year, new Map());
+        const byMonth = byYear.get(year);
+        if (!byMonth.has(month)) byMonth.set(month, []);
+        byMonth.get(month).push(item);
+      }
+
+      const sortedYears = [...byYear.keys()].sort((a, b) => b.localeCompare(a));
+      for (const year of sortedYears) {
+        const yearKey = `ym:${group.state}:${year}`;
+        const yearCollapsed = collapsedGroups.has(yearKey);
+        const byMonth = byYear.get(year);
+        const yearCount = [...byMonth.values()].reduce((acc, arr) => acc + arr.length, 0);
+
+        const yearEl = document.createElement("div");
+        yearEl.className = `tree-subgroup ${yearCollapsed ? "is-collapsed" : ""}`;
+
+        const yearBtn = document.createElement("button");
+        yearBtn.type = "button";
+        yearBtn.className = "tree-subgroup-header";
+        yearBtn.setAttribute("aria-expanded", String(!yearCollapsed));
+        yearBtn.innerHTML = `
+          <span class="win-tree-branch" aria-hidden="true"></span>
+          <span class="tree-group-title">
+            <span class="win-chevron">${yearCollapsed ? "▸" : "▾"}</span>
+            ${WIN_FOLDER_CLOSED_SVG}
+            <span class="tree-leaf-ref">${year}</span>
+          </span>
+          <span class="tree-count">${yearCount}</span>
+        `;
+        yearBtn.addEventListener("click", () => {
+          if (collapsedGroups.has(yearKey)) collapsedGroups.delete(yearKey);
+          else collapsedGroups.add(yearKey);
+          renderCaseTree(entries, meta);
+        });
+
+        const yearChildren = document.createElement("div");
+        yearChildren.className = "tree-children";
+
+        const sortedMonths = [...byMonth.keys()].sort((a, b) => b.localeCompare(a));
+        for (const month of sortedMonths) {
+          const monthKey = `ym:${group.state}:${year}-${month}`;
+          const monthCollapsed = collapsedGroups.has(monthKey);
+          const monthItems = byMonth.get(month);
+
+          const monthEl = document.createElement("div");
+          monthEl.className = `tree-subgroup ${monthCollapsed ? "is-collapsed" : ""}`;
+
+          const monthBtn = document.createElement("button");
+          monthBtn.type = "button";
+          monthBtn.className = "tree-subgroup-header";
+          monthBtn.setAttribute("aria-expanded", String(!monthCollapsed));
+          monthBtn.innerHTML = `
+            <span class="win-tree-branch" aria-hidden="true"></span>
+            <span class="tree-group-title">
+              <span class="win-chevron">${monthCollapsed ? "▸" : "▾"}</span>
+              ${WIN_FOLDER_CLOSED_SVG}
+              <span class="tree-leaf-ref">${formatMonthLabel(month)}</span>
+            </span>
+            <span class="tree-count">${monthItems.length}</span>
+          `;
+          monthBtn.addEventListener("click", () => {
+            if (collapsedGroups.has(monthKey)) collapsedGroups.delete(monthKey);
+            else collapsedGroups.add(monthKey);
+            renderCaseTree(entries, meta);
+          });
+
+          const monthChildren = document.createElement("div");
+          monthChildren.className = "tree-children";
+          for (const item of monthItems) {
+            monthChildren.appendChild(buildLeafButton(item, group.state));
+          }
+
+          monthEl.appendChild(monthBtn);
+          monthEl.appendChild(monthChildren);
+          yearChildren.appendChild(monthEl);
+        }
+
+        yearEl.appendChild(yearBtn);
+        yearEl.appendChild(yearChildren);
+        childrenEl.appendChild(yearEl);
+      }
+    }
+
+    groupEl.appendChild(headerBtn);
+    groupEl.appendChild(childrenEl);
+    caseTreeContainer.appendChild(groupEl);
+  }
+}) {
   if (!caseTreeContainer) return;
   caseTreeContainer.innerHTML = "";
 

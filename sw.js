@@ -1,4 +1,4 @@
-const CACHE_NAME = "crivo-shell-v18";
+const CACHE_NAME = "crivo-shell-v19";
 const ASSETS = [
   "./",
   "./index.html",

@@ -1694,3 +1694,50 @@ body.sidebar-collapsed .user-switcher-box {
   font-size: 10.5px;
   color: #64748b;
 }
+
+
+.win-tree .tree-subgroup-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  padding: 2px 6px 2px 10px;
+  border-radius: 3px;
+  font-size: 11px;
+  color: #cbd5e1;
+  background: transparent;
+}
+
+.win-tree .tree-subgroup-header:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.win-tree .tree-leaf-inline {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.8px;
+}
+
+.win-tree .tree-leaf-sep {
+  color: #64748b;
+  margin: 0 2px;
+}
+
+.win-tree .tree-leaf-meta {
+  color: #94a3b8;
+}
+
+.win-tree .tree-leaf-meta.sla-ok {
+  color: #4ade80;
+}
+
+.win-tree .tree-leaf-meta.sla-warn {
+  color: #facc15;
+}
+
+.win-tree .tree-leaf-meta.sla-exp {
+  color: #f87171;
+}
