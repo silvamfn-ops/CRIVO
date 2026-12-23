@@ -35,6 +35,7 @@ import { analyzeExpediente, listAvailableModels } from "./ai/gemini-client.js";
 import { getDefaultChecklist, renderChecklist } from "./ui/checklist.js";
 import { DraftsEditor } from "./ui/drafts-editor.js";
 import { parseDroppedMessageFile } from "./utils/email-parser.js";
+import { sortCronologiaMensagens, hasPedidoDadosEnviado, avaliarSugestaoArquivamento } from "./utils/sugestao-arquivamento.js";
 
 const MAX_INLINE_ATTACHMENT_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -64,6 +65,10 @@ let currentCaseId = null;
 let currentChecklist = getDefaultChecklist();
 let currentEvidences = [];
 let currentClosureFile = null;
+let currentMessages = [];
+let currentUltimaMensagemIgnoradaId = null;
+let currentDecisoesArquivamento = [];
+let activeArchiveSuggestion = null;
 let sharedDirHandle = null;
 let pendingImport = null;
 let currentNetworkMeta = { folder: null, fileName: null, loadedRemoteUpdatedAt: null };
@@ -361,6 +366,11 @@ function createNewCaseState() {
   currentChecklist = getDefaultChecklist();
   currentEvidences = [];
   currentClosureFile = null;
+  currentMessages = [];
+  currentUltimaMensagemIgnoradaId = null;
+  currentDecisoesArquivamento = [];
+  activeArchiveSuggestion = null;
+  renderThreadUI();
   const clDt = document.getElementById("closureDateTimeInput");
   const clTg = document.getElementById("closureTargetInput");
   if (clDt) clDt.value = "";
@@ -448,6 +458,108 @@ async function openOrDownloadAttachment(evId) {
   a.download = ev.nome || "anexo";
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+
+function renderThreadUI() {
+  const ordered = sortCronologiaMensagens(currentMessages);
+  const countBadge = document.getElementById("threadCountBadge");
+  const previewList = document.getElementById("threadPreviewList");
+  const fullList = document.getElementById("threadFullList");
+
+  if (countBadge) countBadge.textContent = String(ordered.length);
+
+  if (previewList) {
+    if (!ordered.length) {
+      previewList.innerHTML = '<li class="muted">Sem mensagens cronológicas registadas.</li>';
+    } else {
+      previewList.innerHTML = ordered
+        .slice(-3)
+        .map((m) => {
+          const dirLabel = m.direcao === "saida_seccao" ? "SAÍDA" : "ENTRADA";
+          const dt = (m.timestampIso || "").replace("T", " ").slice(0, 16);
+          const snippet = (m.corpo || "").replace(/\s+/g, " ").slice(0, 72);
+          return `<li><strong>[${dirLabel}]</strong> <code>${dt}</code> — ${snippet}${snippet.length >= 72 ? "…" : ""}</li>`;
+        })
+        .join("");
+    }
+  }
+
+  if (fullList) {
+    if (!ordered.length) {
+      fullList.innerHTML = '<p class="muted">Nenhuma mensagem registada nesta thread.</p>';
+    } else {
+      fullList.innerHTML = ordered
+        .map((m) => {
+          const isOut = m.direcao === "saida_seccao";
+          const badge = isOut ? "Saída da Secção" : "Entrada / Denunciante";
+          const dt = (m.timestampIso || "").replace("T", " ").slice(0, 19);
+          const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+          return `
+            <div style="border:1px solid #cbd5e1; border-radius:8px; padding:10px; background:${isOut ? "#f0fdf4" : "#f8fafc"};">
+              <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
+                <strong>${badge} ${m.remetente ? `(${esc(m.remetente)})` : ""}</strong>
+                <code>${esc(dt)}</code>
+              </div>
+              ${m.assunto ? `<div style="font-size:12px; margin-bottom:4px;"><strong>Assunto:</strong> ${esc(m.assunto)}</div>` : ""}
+              <pre style="white-space:pre-wrap; font-family:inherit; font-size:12px; margin:0;">${esc(m.corpo)}</pre>
+            </div>
+          `;
+        })
+        .join("");
+    }
+  }
+}
+
+function getCurrentPedidoDadosStatus() {
+  return hasPedidoDadosEnviado({
+    data_envio_email: dataEnvioEmailInput?.value || "",
+    mensagens_cronologicas: currentMessages
+  });
+}
+
+function checkAndPromptArchiveSuggestion({ forceOpen = false } = {}) {
+  const modal = document.getElementById("archiveSuggestionModal");
+  if (!modal) return null;
+
+  const currentEstado = stateBadge?.textContent || "INGESTAO_SIOP_D";
+  const sugestao = avaliarSugestaoArquivamento({
+    mensagens: currentMessages,
+    textoFallback: emailBodyInput?.value || "",
+    dataRececaoFallback: dataRececaoInput?.value || "",
+    pedidoDadosEnviado: getCurrentPedidoDadosStatus(),
+    estadoAtual: currentEstado,
+    ultimaMensagemIgnoradaId: forceOpen ? null : currentUltimaMensagemIgnoradaId
+  });
+
+  if (!sugestao.elegivel) {
+    activeArchiveSuggestion = null;
+    return sugestao;
+  }
+
+  activeArchiveSuggestion = sugestao;
+  const chip = document.getElementById("archSugConfidenceChip");
+  const metaLine = document.getElementById("archSugMetaLine");
+  const motivoEl = document.getElementById("archSugMotivo");
+  const excertoEl = document.getElementById("archSugExcerto");
+  const justEl = document.getElementById("archSugJustificacao");
+
+  if (chip) {
+    chip.textContent = `Confiança: ${sugestao.confianca.toUpperCase()}`;
+    chip.className = sugestao.confianca === "alta" ? "chip chip-ok" : "chip chip-warn";
+  }
+  if (metaLine) {
+    const dt = (sugestao.dataUltimaMensagemIso || "").replace("T", " ").slice(0, 16) || "-";
+    metaLine.textContent = `FileDoc: ${nupInput?.value?.trim() || "N/D"} · Última entrada: ${dt} · Pedido de dados prévio: Não registado`;
+  }
+  if (motivoEl) motivoEl.textContent = sugestao.motivoCurto;
+  if (excertoEl) excertoEl.textContent = sugestao.excerto || "";
+  if (justEl) justEl.value = "";
+
+  if (!modal.open) {
+    modal.showModal();
+  }
+  return sugestao;
 }
 
 function renderEvidences() {
@@ -917,6 +1029,13 @@ async function saveCurrentCase(estadoOverride = null, syncNetwork = true) {
           sha256: currentClosureFile?.sha256 || null
         }
       : null,
+    mensagens_cronologicas: sortCronologiaMensagens(currentMessages),
+    pedido_dados: {
+      enviado: getCurrentPedidoDadosStatus(),
+      data_envio: dataEnvioEmailInput.value || null
+    },
+    ultima_mensagem_ignorada_id: currentUltimaMensagemIgnoradaId,
+    auditoria_decisoes_arquivamento: currentDecisoesArquivamento,
     network_folder: currentNetworkMeta.folder,
     network_file_name: currentNetworkMeta.fileName,
     updated_at: new Date().toISOString()
@@ -1045,6 +1164,11 @@ async function loadCaseById(id) {
   const minutas = await getRecord("minutas", `min-${id}`);
   draftsEditor.setDrafts(minutas || {}, RAMO_TO_TAB[exp.ramo_decisao] || "email");
 
+  currentMessages = Array.isArray(exp.mensagens_cronologicas) ? sortCronologiaMensagens(exp.mensagens_cronologicas) : [];
+  currentUltimaMensagemIgnoradaId = exp.ultima_mensagem_ignorada_id || null;
+  currentDecisoesArquivamento = Array.isArray(exp.auditoria_decisoes_arquivamento) ? exp.auditoria_decisoes_arquivamento : [];
+  renderThreadUI();
+
   currentClosureFile = null;
   const clDt = document.getElementById("closureDateTimeInput");
   const clTg = document.getElementById("closureTargetInput");
@@ -1054,6 +1178,7 @@ async function loadCaseById(id) {
 
   await refreshAuditLogs();
   syncTopbarKpis();
+  checkAndPromptArchiveSuggestion();
 }
 
 function stripForbiddenSectionName(text) {
@@ -1617,10 +1742,28 @@ async function ingestEmailFile(file) {
     renderEvidences();
   }
 
+  if (parsed.text) {
+    const msgId = `msg-${parsed.sha256.slice(0, 12)}`;
+    if (!currentMessages.some((m) => m.id === msgId)) {
+      currentMessages.push({
+        id: msgId,
+        timestampIso: parsed.timestampIso || new Date().toISOString(),
+        direcao: "entrada_denunciante",
+        remetente: parsed.from || parsed.name,
+        assunto: parsed.subject || "",
+        corpo: parsed.text,
+        origemImportacao: parsed.name
+      });
+      currentMessages = sortCronologiaMensagens(currentMessages);
+      renderThreadUI();
+    }
+  }
+
   if (parsed.warning) {
     showBanner(`${parsed.format}: ${parsed.warning}`, true);
   } else if (parsed.text) {
     showBanner(`E-mail carregado (${parsed.format}): ${parsed.name}`);
+    checkAndPromptArchiveSuggestion();
   } else {
     showBanner(`Ficheiro ${parsed.name} anexado com SHA-256, mas sem texto legível automático. Cole o conteúdo manualmente.`, true);
   }
@@ -1829,6 +1972,122 @@ btnToggleFullscreen?.addEventListener("click", async () => {
 });
 
 document.addEventListener("fullscreenchange", updateFullscreenButtonLabel);
+
+
+// --- EVENTOS DE CRONOLOGIA E MODAL DE SUGESTÃO DE ARQUIVAMENTO ---
+document.getElementById("btnOpenThreadModal")?.addEventListener("click", () => {
+  renderThreadUI();
+  document.getElementById("threadTimelineModal")?.showModal();
+});
+
+document.getElementById("btnCloseThreadModal")?.addEventListener("click", () => {
+  document.getElementById("threadTimelineModal")?.close();
+});
+
+document.getElementById("btnRegisterOutboundEmail")?.addEventListener("click", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  if (!dataEnvioEmailInput.value) {
+    dataEnvioEmailInput.value = today;
+  }
+  recalculateDeadlineIfNeeded(true);
+  currentMessages.push({
+    id: `msg-out-${Date.now()}`,
+    timestampIso: new Date().toISOString(),
+    direcao: "saida_seccao",
+    tipo: "pedido_dados",
+    remetente: getActiveUser(),
+    assunto: refSiopInput?.value?.trim() || "Pedido de elementos / dados",
+    corpo: "Registo de envio de pedido de elementos/dados ao denunciante pela Secção.",
+    origemImportacao: "registo_manual_seccao"
+  });
+  currentMessages = sortCronologiaMensagens(currentMessages);
+  renderThreadUI();
+  await appendAuditLog(currentCaseId, "PEDIDO_DADOS_REGISTADO", `Data envio: ${dataEnvioEmailInput.value}`, getActiveUser());
+  await refreshAuditLogs();
+  showBanner(`Pedido de dados registado (${dataEnvioEmailInput.value}). Sugestão automática de arquivamento bloqueada.`);
+});
+
+async function handleArchiveSuggestionDecision(decisao) {
+  const modal = document.getElementById("archiveSuggestionModal");
+  const justificacao = (document.getElementById("archSugJustificacao")?.value || "").trim();
+  const sug = activeArchiveSuggestion;
+  if (modal?.open) modal.close();
+  if (!sug) return;
+
+  const registoAuditoria = {
+    expediente_id: currentCaseId,
+    timestamp_decisao_iso: new Date().toISOString(),
+    operador: getActiveUser(),
+    decisao,
+    sugestao_apresentada: true,
+    confianca_sugestao: sug.confianca,
+    mensagem_gatilho_id: sug.mensagemGatilhoId || null,
+    justificacao
+  };
+  currentDecisoesArquivamento.push(registoAuditoria);
+
+  if (decisao === "ignorar_sugestao") {
+    currentUltimaMensagemIgnoradaId = sug.mensagemGatilhoId || null;
+    await appendAuditLog(
+      currentCaseId,
+      "SUGESTAO_ARQUIVAMENTO_IGNORADA",
+      `Msg: ${sug.mensagemGatilhoId || "-"}${justificacao ? ` | Nota: ${justificacao}` : ""}`,
+      getActiveUser()
+    );
+    await refreshAuditLogs();
+    showBanner("Sugestão de arquivamento ignorada para esta mensagem.");
+    return;
+  }
+
+  if (decisao === "manter_em_analise") {
+    currentUltimaMensagemIgnoradaId = sug.mensagemGatilhoId || null;
+    await appendAuditLog(
+      currentCaseId,
+      "SUGESTAO_ARQUIVAMENTO_RECUSADA",
+      `Mantido em análise${justificacao ? ` | Nota: ${justificacao}` : ""}`,
+      getActiveUser()
+    );
+    await refreshAuditLogs();
+    showBanner("Expediente mantido em análise.");
+    return;
+  }
+
+  if (decisao === "arquivar_sem_procedimento") {
+    ramoDecisaoSelect.value = "arquivamento";
+    stateBadge.textContent = "ARQUIVAMENTO";
+    draftsEditor.activeTab = "arquivamento";
+    draftsEditor.render();
+    const clDt = document.getElementById("closureDateTimeInput");
+    const clTg = document.getElementById("closureTargetInput");
+    if (clDt && !clDt.value) clDt.value = nowLocalDateTimeISO();
+    if (clTg && !clTg.value.trim()) clTg.value = "Arquivo (desistência do denunciante)";
+
+    await appendAuditLog(
+      currentCaseId,
+      "ARQUIVADO_POR_SUGESTAO_DESISTENCIA",
+      `Confiança: ${sug.confianca}${justificacao ? ` | Nota: ${justificacao}` : ""}`,
+      getActiveUser()
+    );
+
+    if ((nupInput?.value || "").trim()) {
+      await saveCurrentCase("ARQUIVAMENTO", true);
+      showBanner("Expediente arquivado sem procedimento e sincronizado.");
+    } else {
+      await refreshAuditLogs();
+      syncTopbarKpis();
+      showBanner("Estado alterado para Arquivado sem Procedimento. Preencha o Nº FileDoc e clique em Guardar.");
+      nupInput?.focus();
+    }
+  }
+}
+
+document.getElementById("btnArchSugTimeline")?.addEventListener("click", () => {
+  renderThreadUI();
+  document.getElementById("threadTimelineModal")?.showModal();
+});
+document.getElementById("btnArchSugIgnore")?.addEventListener("click", () => handleArchiveSuggestionDecision("ignorar_sugestao"));
+document.getElementById("btnArchSugKeep")?.addEventListener("click", () => handleArchiveSuggestionDecision("manter_em_analise"));
+document.getElementById("btnArchSugConfirm")?.addEventListener("click", () => handleArchiveSuggestionDecision("arquivar_sem_procedimento"));
 
 // Inicialização
 window.addEventListener("online", updateNetworkStatus);

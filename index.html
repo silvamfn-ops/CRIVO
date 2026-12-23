@@ -214,6 +214,19 @@
               </div>
             </div>
 
+                        <div class="evidence-box" id="threadTimelineBox">
+              <div class="evidence-header">
+                <strong>Cronologia de Mensagens (<span id="threadCountBadge">0</span>)</strong>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" id="btnRegisterOutboundEmail" class="btn btn-small btn-secondary" title="Registar envio de pedido de elementos/dados pela Secção">+ Registar Envio</button>
+                  <button type="button" id="btnOpenThreadModal" class="btn btn-small btn-ghost" title="Ver linha temporal completa">Ver Thread</button>
+                </div>
+              </div>
+              <ul id="threadPreviewList" class="evidence-list">
+                <li class="muted">Sem mensagens cronológicas registadas.</li>
+              </ul>
+            </div>
+
             <div class="evidence-box">
               <div class="evidence-header">
                 <strong>Anexos & Integridade (SHA-256)</strong>
@@ -521,6 +534,43 @@
 
   <!-- BOTÃO FLUTUANTE DE AÇÃO RÁPIDA -->
   <button id="btnFabAnalyze" type="button" class="fab" title="Executar análise de triagem (IA)">IA</button>
+
+    <!-- MODAL DE SUGESTÃO DE ARQUIVAMENTO (DESISTÊNCIA DETETADA) -->
+  <dialog id="archiveSuggestionModal" class="modal">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <h3 style="margin:0;">Sugestão: Arquivar sem Procedimento</h3>
+        <span id="archSugConfidenceChip" class="chip chip-warn">Confiança: ---</span>
+      </div>
+      <p id="archSugMetaLine" style="margin:8px 0 4px 0; font-size:12px; color:var(--muted);"></p>
+      <p id="archSugMotivo" style="margin:6px 0 10px 0;"></p>
+      <pre id="archSugExcerto" class="diff-box" style="max-height:160px; overflow:auto;"></pre>
+      <label class="field" style="margin-top:10px;">
+        <span>Nota / Justificação do Operador (registada em auditoria)</span>
+        <textarea id="archSugJustificacao" rows="2" placeholder="Ex.: Desistência expressa manifestada por e-mail; sem indícios de crime público que exijam prosseguimento oficioso."></textarea>
+      </label>
+      <div class="modal-actions" style="flex-wrap:wrap;">
+        <button id="btnArchSugTimeline" type="button" class="btn btn-ghost">Ver Cronologia</button>
+        <button id="btnArchSugIgnore" type="button" class="btn btn-secondary">Ignorar Sugestão</button>
+        <button id="btnArchSugKeep" type="button" class="btn btn-secondary">Manter em Análise</button>
+        <button id="btnArchSugConfirm" type="button" class="btn btn-primary">Arquivar sem Procedimento</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MODAL DE CRONOLOGIA COMPLETA DA THREAD -->
+  <dialog id="threadTimelineModal" class="modal">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="margin:0;">Cronologia Completa de Mensagens</h3>
+        <button id="btnCloseThreadModal" type="button" class="btn btn-ghost btn-small">Fechar</button>
+      </div>
+      <p class="muted" style="font-size:12px; margin:6px 0 10px 0;">
+        Mensagens ordenadas estritamente pela data/hora real de envio ou receção.
+      </p>
+      <div id="threadFullList" style="max-height:360px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
+  </dialog>
 
   <!-- MODAL DE DIFF NA IMPORTAÇÃO -->
   <dialog id="diffModal" class="modal">

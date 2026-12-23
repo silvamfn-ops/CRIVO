@@ -183,6 +183,9 @@ export async function parseDroppedMessageFile(file) {
 
   let parsedText = "";
   let parsedDate = "";
+  let timestampIso = file.lastModified ? new Date(file.lastModified).toISOString() : new Date().toISOString();
+  let subject = "";
+  let from = "";
   let format = "texto";
   let warning = "";
 
@@ -191,9 +194,14 @@ export async function parseDroppedMessageFile(file) {
     const raw = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
     const info = parseEmlText(raw);
     parsedText = info.text;
+    subject = info.subject || "";
+    from = info.from || "";
     if (info.date) {
       const d = new Date(info.date);
-      if (!Number.isNaN(d.getTime())) parsedDate = d.toISOString().slice(0, 10);
+      if (!Number.isNaN(d.getTime())) {
+        parsedDate = d.toISOString().slice(0, 10);
+        timestampIso = d.toISOString();
+      }
     }
   } else if (lower.endsWith(".msg")) {
     format = "MSG (Outlook)";
@@ -215,6 +223,9 @@ export async function parseDroppedMessageFile(file) {
     sha256,
     text: parsedText,
     date: parsedDate,
+    timestampIso,
+    subject,
+    from,
     warning
   };
 }
