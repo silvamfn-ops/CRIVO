@@ -1017,61 +1017,6 @@ function renderCaseTree(entries, meta = {}) {
   }
 }
 
-  for (const group of STATE_FOLDERS) {
-    const groupItems = entries.filter((e) => e.estado === group.state);
-    const isCollapsed = collapsedGroups.has(group.state);
-    const groupEl = document.createElement("div");
-    groupEl.className = `tree-group ${isCollapsed ? "is-collapsed" : ""}`;
-
-    const headerBtn = document.createElement("button");
-    headerBtn.type = "button";
-    headerBtn.className = "tree-group-header";
-    headerBtn.setAttribute("role", "treeitem");
-    headerBtn.setAttribute("aria-expanded", String(!isCollapsed));
-    headerBtn.title = `${group.folder} (${groupItems.length})`;
-    headerBtn.innerHTML = `
-      <span class="tree-group-title">
-        <span class="win-chevron">${isCollapsed ? "▸" : "▾"}</span>
-        ${isCollapsed ? WIN_FOLDER_CLOSED_SVG : WIN_FOLDER_OPEN_SVG}
-        <span class="tree-leaf-ref">${group.folder}</span>
-      </span>
-      <span class="tree-count">${groupItems.length}</span>
-    `;
-    headerBtn.addEventListener("click", () => {
-      if (collapsedGroups.has(group.state)) {
-        collapsedGroups.delete(group.state);
-      } else {
-        collapsedGroups.add(group.state);
-      }
-      renderCaseTree(entries);
-    });
-
-    const childrenEl = document.createElement("div");
-    childrenEl.className = "tree-children";
-    childrenEl.setAttribute("role", "group");
-
-    if (!groupItems.length) {
-      childrenEl.innerHTML = `<div class="tree-empty">(pasta vazia)</div>`;
-    } else {
-      for (const item of groupItems) {
-        const leafBtn = document.createElement("button");
-        leafBtn.type = "button";
-        leafBtn.className = `tree-leaf ${item.id === currentCaseId ? "active" : ""}`;
-        leafBtn.setAttribute("role", "treeitem");
-
-        let slaBadgeHtml = "";
-        if (group.state === "AGUARDA_RESPOSTA_EMAIL" && item.data_limite_resposta) {
-          const rem = remainingBusinessDays(item.data_limite_resposta);
-          if (rem !== null) {
-            if (rem < 0) {
-              slaBadgeHtml = `<span class="sla-badge sla-exp" title="Prazo expirado">-${Math.abs(rem)}d</span>`;
-            } else if (rem <= 2) {
-              slaBadgeHtml = `<span class="sla-badge sla-warn" title="Prazo próximo">${rem}d</span>`;
-            } else {
-              slaBadgeHtml = `<span class="sla-badge sla-ok" title="Dias úteis restantes">${rem}d</span>`;
-            }
-          }
-        }
 
         const nupPrimary = (item.nup_processo || item.nup_registo || "").trim() || item.id;
         const assuntoText = (item.ref_siop_d || "").trim();
