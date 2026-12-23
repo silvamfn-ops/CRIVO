@@ -34,6 +34,8 @@ import { getDefaultChecklist, renderChecklist } from "./ui/checklist.js";
 import { DraftsEditor } from "./ui/drafts-editor.js";
 import { parseDroppedMessageFile } from "./utils/email-parser.js";
 
+const MAX_INLINE_ATTACHMENT_BYTES = 5 * 1024 * 1024; // 5 MB
+
 const RAMO_TO_STATE = {
   pedido_dados: "AGUARDA_RESPOSTA_EMAIL",
   elaborar_auto: "ELABORAR_AUTO",
@@ -394,14 +396,76 @@ function createNewCaseState() {
   syncTopbarKpis();
 }
 
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+async function openOrDownloadAttachment(evId) {
+  const ev = currentEvidences.find((item) => item.id === evId);
+  if (!ev) return;
+
+  let blobRecord = await getRecord("evidencias_blobs", evId);
+  if (!blobRecord && sharedDirHandle && ev.network_subpath && (await verifyDirPermission(sharedDirHandle, false))) {
+    try {
+      const folderName = currentNetworkMeta.folder || mapStateToFolderInfo(stateBadge.textContent).folder;
+      const stDir = await sharedDirHandle.getDirectoryHandle(folderName);
+      const [subDirName, fileName] = ev.network_subpath.split("/");
+      const subDir = await stDir.getDirectoryHandle(subDirName);
+      const fh = await subDir.getFileHandle(fileName);
+      const f = await fh.getFile();
+      const buf = await f.arrayBuffer();
+      blobRecord = {
+        id: evId,
+        expediente_id: currentCaseId,
+        nome: ev.nome,
+        mime: ev.mime || f.type || "application/octet-stream",
+        data_base64: arrayBufferToBase64(buf)
+      };
+      await putRecord("evidencias_blobs", blobRecord);
+    } catch {
+      // fallback abaixo
+    }
+  }
+
+  if (!blobRecord?.data_base64) {
+    showBanner("Este anexo excede o limite de 5 MB ou não tem cópia armazenada (apenas SHA-256).", true);
+    return;
+  }
+
+  const bin = Uint8Array.from(atob(blobRecord.data_base64), (c) => c.charCodeAt(0));
+  const blob = new Blob([bin], { type: blobRecord.mime || ev.mime || "application/octet-stream" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = ev.nome || "anexo";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
 function renderEvidences() {
   if (!currentEvidences.length) {
     evidenceList.innerHTML = '<li class="muted">Nenhum anexo associado.</li>';
     return;
   }
   evidenceList.innerHTML = currentEvidences
-    .map((ev) => `<li><strong>${ev.nome}</strong> — SHA-256: <code>${ev.sha256}</code></li>`)
+    .map((ev) => {
+      const sizeKb = ev.tamanho_bytes ? ` (${Math.max(1, Math.round(ev.tamanho_bytes / 1024))} KB)` : "";
+      const actionBtn = ev.has_blob || ev.network_subpath
+        ? `<button type="button" class="link-btn btn-open-ev" data-ev-id="${ev.id}" style="margin-left:8px;">Abrir / Descarregar</button>`
+        : `<span class="muted" style="margin-left:6px; font-size:11px;">(só hash &gt;5MB)</span>`;
+      return `<li><strong>${ev.nome}</strong>${sizeKb} — SHA-256: <code>${ev.sha256.slice(0, 16)}…</code>${actionBtn}</li>`;
+    })
     .join("");
+
+  evidenceList.querySelectorAll(".btn-open-ev").forEach((btn) => {
+    btn.addEventListener("click", () => openOrDownloadAttachment(btn.dataset.evId));
+  });
 }
 
 function refreshChecklist() {
@@ -696,12 +760,24 @@ async function attachClosureFile(file) {
   }
 
   const idx = currentEvidences.findIndex((ev) => ev.categoria === "peca_encerramento");
+  const evId = idx >= 0 ? currentEvidences[idx].id : `ev-end-${Date.now()}`;
+  const canStoreBlob = file.size <= MAX_INLINE_ATTACHMENT_BYTES;
+  if (canStoreBlob) {
+    await putRecord("evidencias_blobs", {
+      id: evId,
+      expediente_id: currentCaseId,
+      nome: file.name,
+      mime: currentClosureFile.mime,
+      data_base64: arrayBufferToBase64(buffer)
+    });
+  }
   const evRecord = {
-    id: idx >= 0 ? currentEvidences[idx].id : `ev-end-${Date.now()}`,
+    id: evId,
     nome: file.name,
     mime: currentClosureFile.mime,
     tamanho_bytes: file.size,
     sha256,
+    has_blob: canStoreBlob,
     categoria: "peca_encerramento"
   };
   if (idx >= 0) currentEvidences[idx] = evRecord;
@@ -801,11 +877,23 @@ async function saveCurrentCase(estadoOverride = null, syncNetwork = true) {
   if (syncNetwork && sharedDirHandle && (await verifyDirPermission(sharedDirHandle, false))) {
     const pkg = await buildCasePackage(currentCaseId);
     pkg.expediente._loaded_remote_updated_at = currentNetworkMeta.loadedRemoteUpdatedAt;
+    const blobs = await getByExpedienteId("evidencias_blobs", currentCaseId);
     const syncRes = await syncCaseToNetworkFolder(sharedDirHandle, pkg, {
       previousFolder: currentNetworkMeta.folder,
       previousFileName: currentNetworkMeta.fileName,
-      closureFile: currentClosureFile?.file || null
+      closureFile: currentClosureFile?.file || null,
+      attachmentBlobs: blobs
     });
+    if (Array.isArray(pkg.evidencias_meta)) {
+      for (const m of pkg.evidencias_meta) {
+        if (m.network_subpath) {
+          await putRecord("evidencias_meta", m);
+          const localEv = currentEvidences.find((e) => e.id === m.id);
+          if (localEv) localEv.network_subpath = m.network_subpath;
+        }
+      }
+      renderEvidences();
+    }
 
     if (syncRes.conflict) {
       const overwrite = window.confirm(
@@ -1096,12 +1184,24 @@ document.getElementById("evidenceFileInput").addEventListener("change", async (e
   for (const file of e.target.files) {
     const buffer = await file.arrayBuffer();
     const sha256 = await sha256HexFromBuffer(buffer);
+    const id = `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const canStoreBlob = file.size <= MAX_INLINE_ATTACHMENT_BYTES;
+    if (canStoreBlob) {
+      await putRecord("evidencias_blobs", {
+        id,
+        expediente_id: currentCaseId,
+        nome: file.name,
+        mime: file.type || "application/octet-stream",
+        data_base64: arrayBufferToBase64(buffer)
+      });
+    }
     currentEvidences.push({
-      id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id,
       nome: file.name,
       mime: file.type || "application/octet-stream",
       tamanho_bytes: file.size,
-      sha256
+      sha256,
+      has_blob: canStoreBlob
     });
   }
   renderEvidences();
@@ -1367,12 +1467,25 @@ async function ingestEmailFile(file) {
 
   const alreadyExists = currentEvidences.some((ev) => ev.sha256 === parsed.sha256);
   if (!alreadyExists) {
+    const id = `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const canStoreBlob = file.size <= MAX_INLINE_ATTACHMENT_BYTES;
+    if (canStoreBlob) {
+      const buf = await file.arrayBuffer();
+      await putRecord("evidencias_blobs", {
+        id,
+        expediente_id: currentCaseId,
+        nome: parsed.name,
+        mime: file.type || "message/rfc822",
+        data_base64: arrayBufferToBase64(buf)
+      });
+    }
     currentEvidences.push({
-      id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id,
       nome: parsed.name,
       mime: file.type || "message/rfc822",
       tamanho_bytes: parsed.size,
-      sha256: parsed.sha256
+      sha256: parsed.sha256,
+      has_blob: canStoreBlob
     });
     renderEvidences();
   }

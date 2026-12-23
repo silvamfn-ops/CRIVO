@@ -9,6 +9,7 @@ export async function buildCasePackage(expedienteId) {
   }
   const checklists = await getByExpedienteId("checklists", expedienteId);
   const evidencias = await getByExpedienteId("evidencias_meta", expedienteId);
+  const evidenciaBlobs = await getByExpedienteId("evidencias_blobs", expedienteId);
   const pareceres = await getByExpedienteId("pareceres", expedienteId);
   const minutas = await getByExpedienteId("minutas", expedienteId);
   const auditLogs = await getByExpedienteId("audit_log", expedienteId);
@@ -19,6 +20,7 @@ export async function buildCasePackage(expedienteId) {
     expediente,
     checklists,
     evidencias_meta: evidencias,
+    evidencias_blobs: evidenciaBlobs,
     pareceres,
     minutas,
     audit_log: auditLogs
@@ -85,6 +87,9 @@ export async function applyImportedPackage(pkg, targetId = null) {
   }
   for (const ev of pkg.evidencias_meta || []) {
     await putRecord("evidencias_meta", { ...ev, expediente_id: exp.id });
+  }
+  for (const bl of pkg.evidencias_blobs || []) {
+    await putRecord("evidencias_blobs", { ...bl, expediente_id: exp.id });
   }
   for (const p of pkg.pareceres || []) {
     await putRecord("pareceres", { ...p, expediente_id: exp.id });

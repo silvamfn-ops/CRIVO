@@ -162,7 +162,7 @@ function sanitizeFileName(raw) {
 }
 
 export async function syncCaseToNetworkFolder(rootHandle, pkg, options = {}) {
-  const { previousFolder = null, previousFileName = null, forceOverwrite = false, closureFile = null } = options;
+  const { previousFolder = null, previousFileName = null, forceOverwrite = false, closureFile = null, attachmentBlobs = [] } = options;
   const subHandles = await ensureNetworkSubfolders(rootHandle);
 
   const exp = pkg.expediente || {};
@@ -224,9 +224,29 @@ export async function syncCaseToNetworkFolder(rootHandle, pkg, options = {}) {
   }
   const finalJsonWithProof = JSON.stringify(updatedPkg, null, 2);
 
+  if (Array.isArray(attachmentBlobs) && attachmentBlobs.length > 0) {
+    const anexosDirName = `${baseId}__${sanitizeFileName(exp.id)}_anexos`;
+    const anexosDir = await targetDir.getDirectoryHandle(anexosDirName, { create: true });
+    for (const item of attachmentBlobs) {
+      if (!item?.data_base64 || !item?.nome) continue;
+      const safeName = sanitizeFileName(item.nome);
+      const afh = await anexosDir.getFileHandle(safeName, { create: true });
+      const awr = await afh.createWritable();
+      const bin = Uint8Array.from(atob(item.data_base64), (c) => c.charCodeAt(0));
+      await awr.write(bin);
+      await awr.close();
+      const metaEntry = (updatedPkg.evidencias_meta || []).find((m) => m.id === item.id);
+      if (metaEntry) {
+        metaEntry.network_subpath = `${anexosDirName}/${safeName}`;
+      }
+    }
+    updatedPkg.network_location.anexosDir = anexosDirName;
+  }
+
+  const finalJsonWithAttachments = JSON.stringify(updatedPkg, null, 2);
   const fh = await targetDir.getFileHandle(fileName, { create: true });
   const writable = await fh.createWritable();
-  await writable.write(finalJsonWithProof);
+  await writable.write(finalJsonWithAttachments);
   await writable.close();
 
   if (previousFolder && previousFileName && (previousFolder !== folderInfo.folder || previousFileName !== fileName)) {

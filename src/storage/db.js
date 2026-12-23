@@ -1,10 +1,11 @@
 const DB_NAME = "secpolai_db_v1";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const STORES = [
   "expedientes",
   "checklists",
   "evidencias_meta",
+  "evidencias_blobs",
   "pareceres",
   "minutas",
   "audit_log"
