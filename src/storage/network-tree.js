@@ -134,10 +134,13 @@ export async function loadSavedNetworkDirHandle() {
 
 export async function verifyDirPermission(dirHandle, requestIfNeeded = false) {
   if (!dirHandle) return false;
-  const opts = { mode: "readwrite" };
   try {
-    if ((await dirHandle.queryPermission(opts)) === "granted") return true;
-    if (requestIfNeeded && (await dirHandle.requestPermission(opts)) === "granted") return true;
+    if ((await dirHandle.queryPermission({ mode: "readwrite" })) === "granted") return true;
+    if (!requestIfNeeded && (await dirHandle.queryPermission({ mode: "read" })) === "granted") return true;
+    if (requestIfNeeded) {
+      if ((await dirHandle.requestPermission({ mode: "readwrite" })) === "granted") return true;
+      if ((await dirHandle.requestPermission({ mode: "read" })) === "granted") return true;
+    }
   } catch {
     return false;
   }
@@ -323,6 +326,19 @@ export async function rebuildNetworkIndex(rootHandle) {
     await writable.close();
   } catch {
     // Sem bloqueio
+  }
+
+  if (entries.length === 0) {
+    try {
+      const idxHandle = await rootHandle.getFileHandle("indice_expedientes.json", { create: false });
+      const idxFile = await idxHandle.getFile();
+      const parsedIdx = JSON.parse(await idxFile.text());
+      if (Array.isArray(parsedIdx?.entries) && parsedIdx.entries.length > 0) {
+        return parsedIdx.entries;
+      }
+    } catch {
+      // Sem índice prévio
+    }
   }
 
   return entries;

@@ -160,7 +160,7 @@ function setActiveUser(userName) {
 
 function isOnlyMyRecordsEnabled() {
   const val = localStorage.getItem(STORAGE_KEYS.ONLY_MY_RECORDS);
-  return val === null ? true : val === "true";
+  return val === "true";
 }
 
 function setOnlyMyRecordsEnabled(enabled) {
@@ -486,21 +486,60 @@ function normalizeStateForTree(rawEstado, ramoDecisao) {
 
 async function refreshCaseTree() {
   let entries = [];
+  let networkReadOk = false;
 
-  if (sharedDirHandle && (await verifyDirPermission(sharedDirHandle, false))) {
-    entries = await rebuildNetworkIndex(sharedDirHandle);
-    for (const item of entries) {
-      const localExisting = await getRecord("expedientes", item.id);
-      if (!localExisting || (item.updated_at && item.updated_at > (localExisting.updated_at || ""))) {
-        try {
-          const pkg = await readPackageFromNetworkLocation(sharedDirHandle, item.folder, item.fileName);
-          await applyImportedPackage(pkg, localExisting ? localExisting.id : null);
-        } catch {
-          // Ignorar
+  if (sharedDirHandle) {
+    let hasPerm = await verifyDirPermission(sharedDirHandle, false);
+    if (!hasPerm) {
+      // Tentar pedir reautorização silenciosa se houver ativação do utilizador
+      hasPerm = await verifyDirPermission(sharedDirHandle, true);
+    }
+    if (hasPerm) {
+      networkReadOk = true;
+      updateNetworkFolderBadge(true, sharedDirHandle.name);
+      entries = await rebuildNetworkIndex(sharedDirHandle);
+      for (const item of entries) {
+        const localExisting = await getRecord("expedientes", item.id);
+        if (!localExisting || (item.updated_at && item.updated_at > (localExisting.updated_at || ""))) {
+          try {
+            const pkg = await readPackageFromNetworkLocation(sharedDirHandle, item.folder, item.fileName);
+            await applyImportedPackage(pkg, localExisting ? localExisting.id : null);
+          } catch {
+            // Ignorar
+          }
         }
       }
+      // Garantir que registos criados localmente e ainda não escritos na rede também aparecem
+      const netIds = new Set(entries.map((e) => e.id));
+      const localCases = await getAllRecords("expedientes");
+      for (const c of localCases) {
+        if (!netIds.has(c.id)) {
+          const st = normalizeStateForTree(c.estado, c.ramo_decisao);
+          const fInfo = mapStateToFolderInfo(st);
+          entries.push({
+            id: c.id,
+            nup_processo: c.nup_processo || "",
+            ref_siop_d: c.ref_siop_d || c.id,
+            nup_registo: c.nup_registo || "",
+            data_rececao: c.data_rececao || "",
+            data_envio_email: c.data_envio_email || "",
+            data_limite_resposta: c.data_limite_resposta || "",
+            prazo_dias_uteis: c.prazo_dias_uteis || 10,
+            operador_responsavel: c.operador_responsavel || "",
+            estado: st,
+            folder: fInfo.folder,
+            fileName: c.network_file_name || null,
+            updated_at: c.updated_at || ""
+          });
+        }
+      }
+      entries.sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
+    } else {
+      updateNetworkFolderBadge(false, `Clique em "Pasta Rede" p/ ler: ${sharedDirHandle.name}`);
     }
-  } else {
+  }
+
+  if (!networkReadOk) {
     const localCases = await getAllRecords("expedientes");
     entries = localCases.map((c) => {
       const st = normalizeStateForTree(c.estado, c.ramo_decisao);
@@ -524,12 +563,15 @@ async function refreshCaseTree() {
     entries.sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
   }
 
-  // Filtrar registos por utilizador ativo se a opção estiver ligada
+  const totalBeforeFilter = entries.length;
+
+  // Filtrar registos por utilizador ativo apenas se a opção estiver explicitamente ativa
   if (isOnlyMyRecordsEnabled()) {
-    const activeUser = getActiveUser();
-    entries = entries.filter(
-      (e) => !e.operador_responsavel || e.operador_responsavel === activeUser
-    );
+    const activeNorm = getActiveUser().trim().toLowerCase();
+    entries = entries.filter((e) => {
+      const ownerNorm = (e.operador_responsavel || "").trim().toLowerCase();
+      return !ownerNorm || ownerNorm === activeNorm;
+    });
   }
 
   const searchQ = (document.getElementById("treeSearchInput")?.value || "").trim().toLowerCase();
@@ -540,7 +582,7 @@ async function refreshCaseTree() {
     });
   }
 
-  renderCaseTree(entries);
+  renderCaseTree(entries, { totalBeforeFilter, networkReadOk });
 }
 
 const WIN_FOLDER_CLOSED_SVG = `<svg class="win-folder-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="#eab308" d="M1.5 3A1.5 1.5 0 0 1 3 1.5h3.3l1.4 1.5H13A1.5 1.5 0 0 1 14.5 4.5v8A1.5 1.5 0 0 1 13 14H3a1.5 1.5 0 0 1-1.5-1.5V3z"/><path fill="#facc15" d="M1.5 5h13v7.5A1.5 1.5 0 0 1 13 14H3a1.5 1.5 0 0 1-1.5-1.5V5z"/></svg>`;
@@ -548,15 +590,39 @@ const WIN_FOLDER_OPEN_SVG = `<svg class="win-folder-icon" viewBox="0 0 16 16" ar
 const WIN_DOC_SVG = `<svg class="win-file-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="#e2e8f0" d="M3 1.5h6.5L13 5v9.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1z"/><path fill="#94a3b8" d="M9.5 1.5V5H13L9.5 1.5z"/><path fill="#475569" d="M4.5 7.5h6v1h-6zm0 2.5h6v1h-6zm0 2.5h4v1h-4z"/></svg>`;
 const WIN_ROOT_SVG = `<svg class="win-folder-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5" fill="#38bdf8"/><rect x="3" y="9.5" width="10" height="2" rx="0.5" fill="#0f172a"/><circle cx="11.5" cy="10.5" r="0.7" fill="#22c55e"/></svg>`;
 
-function renderCaseTree(entries) {
+function renderCaseTree(entries, meta = {}) {
   if (!caseTreeContainer) return;
   caseTreeContainer.innerHTML = "";
+
+  const totalBeforeFilter = meta.totalBeforeFilter ?? entries.length;
+  const hiddenByFilter = Math.max(0, totalBeforeFilter - entries.length);
 
   const rootName = sharedDirHandle ? sharedDirHandle.name : "Repositório Local (SIOP-D)";
   const rootHeader = document.createElement("div");
   rootHeader.className = "win-tree-root";
-  rootHeader.innerHTML = `${WIN_ROOT_SVG}<span class="tree-leaf-ref" title="${rootName}">${rootName}</span>`;
+  rootHeader.innerHTML = `${WIN_ROOT_SVG}<span class="tree-leaf-ref" title="${rootName}">${rootName} (${entries.length})</span>`;
   caseTreeContainer.appendChild(rootHeader);
+
+  if (sharedDirHandle && meta.networkReadOk === false) {
+    const permNotice = document.createElement("button");
+    permNotice.type = "button";
+    permNotice.className = "btn btn-accent btn-small btn-block";
+    permNotice.style.margin = "6px 0";
+    permNotice.textContent = `Autorizar leitura de "${sharedDirHandle.name}"`;
+    permNotice.addEventListener("click", () => connectOrAuthorizeNetworkDir(false));
+    caseTreeContainer.appendChild(permNotice);
+  } else if (hiddenByFilter > 0) {
+    const filterNotice = document.createElement("button");
+    filterNotice.type = "button";
+    filterNotice.className = "btn btn-dark-outline btn-small btn-block";
+    filterNotice.style.margin = "6px 0";
+    filterNotice.textContent = `Mostrar +${hiddenByFilter} registo(s) de outros operadores`;
+    filterNotice.addEventListener("click", async () => {
+      setOnlyMyRecordsEnabled(false);
+      await refreshCaseTree();
+    });
+    caseTreeContainer.appendChild(filterNotice);
+  }
 
   for (const group of STATE_FOLDERS) {
     const groupItems = entries.filter((e) => e.estado === group.state);
@@ -1385,12 +1451,12 @@ if (networkFolderStatus) {
   networkFolderStatus.addEventListener("click", () => connectOrAuthorizeNetworkDir(false));
 }
 document.getElementById("btnRefreshTree")?.addEventListener("click", async () => {
-  if (sharedDirHandle && !(await verifyDirPermission(sharedDirHandle, false))) {
+  if (sharedDirHandle && !(await verifyDirPermission(sharedDirHandle, true))) {
     await connectOrAuthorizeNetworkDir(false);
     return;
   }
   await refreshCaseTree();
-  showBanner("Árvore de expedientes atualizada.");
+  showBanner("Árvore de expedientes sincronizada com a pasta.");
 });
 
 document.getElementById("btnExportPackage").addEventListener("click", async () => {
@@ -1807,4 +1873,16 @@ if ("serviceWorker" in navigator) {
   await refreshCaseTree();
   await syncSettingsPanelStatus();
   syncTopbarKpis();
+
+  if (sharedDirHandle && !(await verifyDirPermission(sharedDirHandle, false))) {
+    const resumeNetOnGesture = async () => {
+      window.removeEventListener("pointerdown", resumeNetOnGesture);
+      if (sharedDirHandle && (await verifyDirPermission(sharedDirHandle, true))) {
+        updateNetworkFolderBadge(true, sharedDirHandle.name);
+        await refreshCaseTree();
+        await syncSettingsPanelStatus();
+      }
+    };
+    window.addEventListener("pointerdown", resumeNetOnGesture, { once: true });
+  }
 })();
