@@ -1299,18 +1299,7 @@ body.focus-col3 .panel:not(#col3) { display: none; }
   display: none;
 }
 
-.tree-leaf {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid transparent;
-  border-radius: 6px;
-  padding: 5px 7px;
-  color: #cbd5e1;
-  text-align: left;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
+/* legacy .tree-leaf column block removed */
 .tree-leaf:hover {
   background: rgba(255, 255, 255, 0.1);
   color: #fff;
@@ -1334,12 +1323,7 @@ body.focus-col3 .panel:not(#col3) { display: none; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tree-leaf-meta {
-  font-size: 10px;
-  color: #94a3b8;
-  display: flex;
-  justify-content: space-between;
-}
+/* legacy .tree-leaf-meta removed */
 
 .sla-badge {
   font-size: 9.5px;
@@ -1788,4 +1772,59 @@ body.sidebar-collapsed .user-switcher-box {
   body:not(.sidebar-collapsed) .sidebar {
     width: 304px;
   }
+}
+
+
+/* Garantia estrita de linha única por registo na árvore SIOP-D */
+#caseTreeContainer .tree-leaf {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  padding: 3px 6px 3px 10px !important;
+  margin: 1px 0 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+}
+
+#caseTreeContainer .win-leaf-main {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 5px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  overflow: hidden !important;
+}
+
+#caseTreeContainer .tree-leaf-label {
+  display: inline-block !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  font-size: 11px !important;
+}
+
+#caseTreeContainer .tree-leaf-right {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 3px !important;
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+  font-size: 10.5px !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+#caseTreeContainer .tree-leaf-meta {
+  display: inline !important;
+  white-space: nowrap !important;
 }
