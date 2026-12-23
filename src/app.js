@@ -1016,38 +1016,6 @@ function renderCaseTree(entries, meta = {}) {
     caseTreeContainer.appendChild(groupEl);
   }
 }
-  if (!caseTreeContainer) return;
-  caseTreeContainer.innerHTML = "";
-
-  const totalBeforeFilter = meta.totalBeforeFilter ?? entries.length;
-  const hiddenByFilter = Math.max(0, totalBeforeFilter - entries.length);
-
-  const rootName = sharedDirHandle ? sharedDirHandle.name : "Repositório Local (SIOP-D)";
-  const rootHeader = document.createElement("div");
-  rootHeader.className = "win-tree-root";
-  rootHeader.innerHTML = `${WIN_ROOT_SVG}<span class="tree-leaf-ref" title="${rootName}">${rootName}</span><span class="tree-count">${entries.length}</span>`;
-  caseTreeContainer.appendChild(rootHeader);
-
-  if (sharedDirHandle && meta.networkReadOk === false) {
-    const permNotice = document.createElement("button");
-    permNotice.type = "button";
-    permNotice.className = "btn btn-accent btn-small btn-block";
-    permNotice.style.margin = "6px 0";
-    permNotice.textContent = `Autorizar leitura de "${sharedDirHandle.name}"`;
-    permNotice.addEventListener("click", () => connectOrAuthorizeNetworkDir(false));
-    caseTreeContainer.appendChild(permNotice);
-  } else if (hiddenByFilter > 0) {
-    const filterNotice = document.createElement("button");
-    filterNotice.type = "button";
-    filterNotice.className = "btn btn-dark-outline btn-small btn-block";
-    filterNotice.style.margin = "6px 0";
-    filterNotice.textContent = `Mostrar +${hiddenByFilter} registo(s) de outros operadores`;
-    filterNotice.addEventListener("click", async () => {
-      setOnlyMyRecordsEnabled(false);
-      await refreshCaseTree();
-    });
-    caseTreeContainer.appendChild(filterNotice);
-  }
 
   for (const group of STATE_FOLDERS) {
     const groupItems = entries.filter((e) => e.estado === group.state);
