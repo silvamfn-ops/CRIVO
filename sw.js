@@ -1,4 +1,4 @@
-const CACHE_NAME = "crivo-shell-v12";
+const CACHE_NAME = "crivo-shell-v13";
 const ASSETS = [
   "./",
   "./index.html",
@@ -40,10 +40,30 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.hostname.includes("generativelanguage.googleapis.com")) {
     return;
   }
+  if (url.origin !== self.location.origin) return;
+
+  const isAppShell =
+    event.request.mode === "navigate" ||
+    /\.(html|js|css|json)$/i.test(url.pathname);
+
+  if (isAppShell) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          return response;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then((cached) => cached || fetch(event.request))
   );

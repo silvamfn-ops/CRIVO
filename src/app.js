@@ -13,7 +13,9 @@ import {
   buildCasePackage,
   savePackageToDirectoryOrDownload,
   parseAndVerifyPackage,
-  applyImportedPackage
+  applyImportedPackage,
+  buildFullBackupSnapshot,
+  restoreFullBackupSnapshot
 } from "./storage/share-package.js";
 import {
   STATE_FOLDERS,
@@ -1117,6 +1119,65 @@ chkOnlyMyRecords?.addEventListener("change", async () => {
 chkSettingsOnlyMyRecords?.addEventListener("change", async () => {
   setOnlyMyRecordsEnabled(chkSettingsOnlyMyRecords.checked);
   await refreshCaseTree();
+});
+
+// Cópia de segurança completa (Exportar e Recuperar)
+document.getElementById("btnExportFullBackup")?.addEventListener("click", async () => {
+  const btn = document.getElementById("btnExportFullBackup");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "A gerar...";
+  }
+  try {
+    const includeBlobs = document.getElementById("chkBackupIncludeBlobs")?.checked ?? true;
+    const snapshot = await buildFullBackupSnapshot(includeBlobs);
+    const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 16);
+    const fileName = `CRIVO_backup_${stamp}.crivo-backup.json`;
+    const json = JSON.stringify(snapshot, null, 2);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    showBanner(`Cópia de segurança exportada (${snapshot.counts.expedientes} expedientes, ${snapshot.counts.blobs} anexos): ${fileName}`);
+  } catch (err) {
+    showBanner(`Erro ao exportar cópia de segurança: ${err.message}`, true);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Efetuar Cópia";
+    }
+  }
+});
+
+document.getElementById("fileRestoreFullBackup")?.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const replaceAll = window.confirm(
+      "Pretende SUBSTITUIR toda a base local pelos dados da cópia de segurança?\n\n• Clique em OK para substituir tudo.\n• Clique em Cancelar para apenas INTERCALAR/ATUALIZAR (mantendo registos locais mais recentes)."
+    );
+    const mode = replaceAll ? "replace" : "merge";
+    const res = await restoreFullBackupSnapshot(file, mode);
+    const allCases = await getAllRecords("expedientes");
+    if (allCases.length > 0) {
+      allCases.sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
+      await loadCaseById(allCases[0].id);
+    } else {
+      createNewCaseState();
+    }
+    await refreshCaseTree();
+    syncTopbarKpis();
+    showBanner(
+      `Cópia restaurada (${mode === "replace" ? "substituição" : "merge"}): ${res.restoredCases} de ${res.totalInFile} expedientes recuperados, ${res.restoredBlobs} anexos.`
+    );
+  } catch (err) {
+    showBanner(`Erro ao recuperar cópia de segurança: ${err.message}`, true);
+  } finally {
+    e.target.value = "";
+  }
 });
 
 // Repor apenas cache local

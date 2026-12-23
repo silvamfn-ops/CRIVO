@@ -1,4 +1,4 @@
-import { openDb, getRecord, getByExpedienteId, putRecord, appendAuditLog } from "./db.js";
+import { openDb, getRecord, getAllRecords, getByExpedienteId, putRecord, appendAuditLog, clearAllLocalRecords } from "./db.js";
 import { sha256HexFromObject } from "./crypto.js";
 
 export async function buildCasePackage(expedienteId) {
@@ -99,4 +99,84 @@ export async function applyImportedPackage(pkg, targetId = null) {
   }
   await appendAuditLog(exp.id, "IMPORTADO_PACOTE", `Estado: ${exp.estado || "-"}`);
   return exp;
+}
+
+
+export async function buildFullBackupSnapshot(includeBlobs = true) {
+  await openDb();
+  const expedientes = await getAllRecords("expedientes");
+  const checklists = await getAllRecords("checklists");
+  const evidenciasMeta = await getAllRecords("evidencias_meta");
+  const evidenciasBlobs = includeBlobs ? await getAllRecords("evidencias_blobs") : [];
+  const pareceres = await getAllRecords("pareceres");
+  const minutas = await getAllRecords("minutas");
+  const auditLog = await getAllRecords("audit_log");
+
+  const snapshot = {
+    schema: "crivo.full.backup.v1",
+    created_at: new Date().toISOString(),
+    include_blobs: Boolean(includeBlobs),
+    counts: {
+      expedientes: expedientes.length,
+      evidencias: evidenciasMeta.length,
+      blobs: evidenciasBlobs.length
+    },
+    stores: {
+      expedientes,
+      checklists,
+      evidencias_meta: evidenciasMeta,
+      evidencias_blobs: evidenciasBlobs,
+      pareceres,
+      minutas,
+      audit_log: auditLog
+    }
+  };
+  snapshot.backup_sha256 = await sha256HexFromObject(snapshot);
+  return snapshot;
+}
+
+export async function restoreFullBackupSnapshot(file, mode = "merge") {
+  const text = await file.text();
+  const data = JSON.parse(text);
+
+  if (!data || data.schema !== "crivo.full.backup.v1" || !data.stores || !Array.isArray(data.stores.expedientes)) {
+    throw new Error("Ficheiro de cópia de segurança CRIVO inválido ou incompatível.");
+  }
+
+  await openDb();
+  if (mode === "replace") {
+    await clearAllLocalRecords();
+  }
+
+  const stores = data.stores;
+  let restoredCases = 0;
+  let skippedOlder = 0;
+
+  for (const exp of stores.expedientes || []) {
+    if (!exp?.id) continue;
+    if (mode === "merge") {
+      const existing = await getRecord("expedientes", exp.id);
+      if (existing && existing.updated_at && exp.updated_at && existing.updated_at > exp.updated_at) {
+        skippedOlder++;
+        continue;
+      }
+    }
+    await putRecord("expedientes", exp);
+    restoredCases++;
+  }
+
+  const simpleStores = ["checklists", "evidencias_meta", "evidencias_blobs", "pareceres", "minutas", "audit_log"];
+  for (const storeName of simpleStores) {
+    for (const item of stores[storeName] || []) {
+      if (!item?.id) continue;
+      await putRecord(storeName, item);
+    }
+  }
+
+  return {
+    totalInFile: (stores.expedientes || []).length,
+    restoredCases,
+    skippedOlder,
+    restoredBlobs: (stores.evidencias_blobs || []).length
+  };
 }

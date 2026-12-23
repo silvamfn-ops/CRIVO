@@ -463,8 +463,35 @@
             </div>
             <div class="panel-body">
               <p class="settings-desc">
-                Utilize estas opções para limpar dados de teste e repor a aplicação no estado inicial antes de iniciar a produção real.
+                Efetue cópias de segurança completas da base local antes de atualizações ou limpezas, e restaure a partir de um ficheiro de salvaguarda.
               </p>
+
+              <div class="reset-option-card">
+                <div>
+                  <strong>Exportar Cópia de Segurança Completa (.crivo-backup.json)</strong>
+                  <p class="muted" style="margin: 3px 0 0 0; font-size: 12px;">
+                    Guarda todos os expedientes, pareceres, minutas, checklists, histórico e anexos armazenados (≤ 5 MB) num único ficheiro fora do browser.
+                  </p>
+                  <label class="user-filter-toggle dark-text" style="margin-top: 6px;">
+                    <input type="checkbox" id="chkBackupIncludeBlobs" checked />
+                    <span>Incluir ficheiros anexos armazenados na cópia de segurança</span>
+                  </label>
+                </div>
+                <button type="button" id="btnExportFullBackup" class="btn btn-primary">Efetuar Cópia</button>
+              </div>
+
+              <div class="reset-option-card">
+                <div>
+                  <strong>Recuperar Cópia de Segurança</strong>
+                  <p class="muted" style="margin: 3px 0 0 0; font-size: 12px;">
+                    Importa um ficheiro <code>.crivo-backup.json</code> (atualiza registos mais recentes sem apagar os restantes, ou substitui a base local se optar por repor antes).
+                  </p>
+                </div>
+                <label class="btn btn-accent file-label">
+                  Recuperar Cópia
+                  <input type="file" id="fileRestoreFullBackup" accept=".json,.crivo-backup.json" hidden />
+                </label>
+              </div>
 
               <div class="reset-option-card">
                 <div>
