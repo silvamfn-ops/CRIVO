@@ -1015,7 +1015,7 @@ function renderCaseTree(entries, meta = {}) {
     groupEl.appendChild(childrenEl);
     caseTreeContainer.appendChild(groupEl);
   }
-}) {
+}
   if (!caseTreeContainer) return;
   caseTreeContainer.innerHTML = "";
 
