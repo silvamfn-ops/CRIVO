@@ -214,32 +214,6 @@
               </div>
             </div>
 
-            <div id="mpDispatchBox" class="mp-dispatch-box hidden" aria-label="Comprovativo de Envio ao Ministério Público">
-              <div class="evidence-header">
-                <strong>Encaminhamento MP — Ficheiro do E-mail Enviado</strong>
-                <label class="btn btn-small btn-accent file-label">
-                  + Anexar .eml/.msg/.pdf
-                  <input type="file" id="mpDispatchFileInput" accept=".eml,.msg,.pdf,.txt" hidden />
-                </label>
-              </div>
-              <div class="grid-2" style="margin-top:8px;">
-                <label class="field">
-                  <span>Destinatário (MP)</span>
-                  <input type="text" id="mpRecipientInput" placeholder="Ex.: pgr / dciap / mp@..." />
-                </label>
-                <label class="field">
-                  <span>Data/Hora Envio (opcional)</span>
-                  <input type="datetime-local" id="mpSentAtInput" />
-                </label>
-              </div>
-              <div class="mp-drop-row">
-                <div id="mpDispatchStatus" class="muted" style="font-size:12px;">
-                  Arraste aqui o e-mail original enviado (.eml/.msg do Outlook/Thunderbird) ou .pdf para guardar na pasta do caso.
-                </div>
-                <button type="button" id="btnClearMpDispatch" class="btn btn-ghost btn-small hidden">Remover</button>
-              </div>
-            </div>
-
             <div class="evidence-box">
               <div class="evidence-header">
                 <strong>Anexos & Integridade (SHA-256)</strong>
@@ -335,7 +309,38 @@
             </div>
           </div>
 
-          <div class="panel-body" id="draftsEditorContainer"></div>
+          <div class="panel-body">
+            <div id="draftsEditorContainer"></div>
+
+            <hr class="divider" />
+            <div id="caseClosureBox" class="closure-box" aria-label="Encerramento do Processo">
+              <div class="evidence-header">
+                <strong>Encerramento do Processo</strong>
+                <label class="btn btn-small btn-accent file-label">
+                  + Ficheiro Final
+                  <input type="file" id="closureFileInput" accept=".msg,.eml,.pdf,.docx,.doc,.txt" hidden />
+                </label>
+              </div>
+
+              <div class="grid-2" style="margin-top:8px;">
+                <label class="field">
+                  <span>Data e Hora de Encerramento</span>
+                  <input type="datetime-local" id="closureDateTimeInput" />
+                </label>
+                <label class="field">
+                  <span>Entidade / Destino (opcional)</span>
+                  <input type="text" id="closureTargetInput" placeholder="Ex.: MP Porto / DIAP / Arquivo" />
+                </label>
+              </div>
+
+              <div class="mp-drop-row">
+                <div id="closureFileStatus" class="muted" style="font-size:12px;">
+                  Arraste para aqui o ficheiro de encerramento (Ofício, Auto de Notícia ou E-mail enviado .msg/.eml/.pdf).
+                </div>
+                <button type="button" id="btnClearClosureFile" class="btn btn-ghost btn-small hidden">Remover</button>
+              </div>
+            </div>
+          </div>
         </section>
       </main>
 

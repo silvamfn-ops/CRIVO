@@ -162,7 +162,7 @@ function sanitizeFileName(raw) {
 }
 
 export async function syncCaseToNetworkFolder(rootHandle, pkg, options = {}) {
-  const { previousFolder = null, previousFileName = null, forceOverwrite = false, dispatchProofFile = null } = options;
+  const { previousFolder = null, previousFileName = null, forceOverwrite = false, closureFile = null } = options;
   const subHandles = await ensureNetworkSubfolders(rootHandle);
 
   const exp = pkg.expediente || {};
@@ -208,18 +208,18 @@ export async function syncCaseToNetworkFolder(rootHandle, pkg, options = {}) {
   updatedPkg.package_sha256 = await sha256HexFromString(payload);
   const finalJson = JSON.stringify(updatedPkg, null, 2);
 
-  let proofFileName = exp.encaminhamento_mp?.ficheiro_rede || null;
-  if (dispatchProofFile) {
-    const extMatch = (dispatchProofFile.name || "").match(/(\.[a-zA-Z0-9]{1,8})$/);
-    const ext = extMatch ? extMatch[1].toLowerCase() : ".eml";
-    proofFileName = `${baseId}__${sanitizeFileName(exp.id)}_envio_MP${ext}`;
-    const pfh = await targetDir.getFileHandle(proofFileName, { create: true });
+  let closureNetworkFile = exp.encerramento?.ficheiro_rede || null;
+  if (closureFile) {
+    const extMatch = (closureFile.name || "").match(/(\.[a-zA-Z0-9]{1,8})$/);
+    const ext = extMatch ? extMatch[1].toLowerCase() : ".msg";
+    closureNetworkFile = `${baseId}__${sanitizeFileName(exp.id)}_encerramento${ext}`;
+    const pfh = await targetDir.getFileHandle(closureNetworkFile, { create: true });
     const pwr = await pfh.createWritable();
-    await pwr.write(await dispatchProofFile.arrayBuffer());
+    await pwr.write(await closureFile.arrayBuffer());
     await pwr.close();
-    updatedPkg.network_location.proofFileName = proofFileName;
-    if (updatedPkg.expediente?.encaminhamento_mp) {
-      updatedPkg.expediente.encaminhamento_mp.ficheiro_rede = proofFileName;
+    updatedPkg.network_location.closureFileName = closureNetworkFile;
+    if (updatedPkg.expediente?.encerramento) {
+      updatedPkg.expediente.encerramento.ficheiro_rede = closureNetworkFile;
     }
   }
   const finalJsonWithProof = JSON.stringify(updatedPkg, null, 2);

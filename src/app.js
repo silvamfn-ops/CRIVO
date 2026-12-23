@@ -59,7 +59,7 @@ const STORAGE_KEYS = {
 let currentCaseId = null;
 let currentChecklist = getDefaultChecklist();
 let currentEvidences = [];
-let currentDispatchProof = null;
+let currentClosureFile = null;
 let sharedDirHandle = null;
 let pendingImport = null;
 let currentNetworkMeta = { folder: null, fileName: null, loadedRemoteUpdatedAt: null };
@@ -356,13 +356,12 @@ function createNewCaseState() {
   currentCaseId = `exp-${Date.now()}`;
   currentChecklist = getDefaultChecklist();
   currentEvidences = [];
-  currentDispatchProof = null;
-  const mpRec = document.getElementById("mpRecipientInput");
-  const mpSent = document.getElementById("mpSentAtInput");
-  if (mpRec) mpRec.value = "";
-  if (mpSent) mpSent.value = "";
-  renderDispatchProofUI();
-  updateDispatchBoxVisibility();
+  currentClosureFile = null;
+  const clDt = document.getElementById("closureDateTimeInput");
+  const clTg = document.getElementById("closureTargetInput");
+  if (clDt) clDt.value = "";
+  if (clTg) clTg.value = "";
+  renderClosureUI();
   currentNetworkMeta = { folder: null, fileName: null, loadedRemoteUpdatedAt: null };
 
   const today = new Date().toISOString().slice(0, 10);
@@ -614,11 +613,10 @@ async function refreshAuditLogs() {
     .join("");
 }
 
-function updateDispatchBoxVisibility() {
-  const box = document.getElementById("mpDispatchBox");
-  if (!box) return;
-  const isEnc = ramoDecisaoSelect?.value === "encaminhamento" || stateBadge?.textContent === "ENCAMINHAMENTO";
-  box.classList.toggle("hidden", !isEnc);
+function nowLocalDateTimeISO() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 function parseEmlHeadersFallback(text) {
@@ -638,28 +636,30 @@ function parseEmlHeadersFallback(text) {
   return { to, isoLocal };
 }
 
-function renderDispatchProofUI() {
-  const statusEl = document.getElementById("mpDispatchStatus");
-  const clearBtn = document.getElementById("btnClearMpDispatch");
+function renderClosureUI(savedMeta = null) {
+  const statusEl = document.getElementById("closureFileStatus");
+  const clearBtn = document.getElementById("btnClearClosureFile");
   if (!statusEl) return;
-  if (!currentDispatchProof) {
+  const active = currentClosureFile || savedMeta;
+  if (!active) {
     statusEl.className = "muted";
-    statusEl.textContent = "Arraste aqui o e-mail original enviado (.eml/.msg do Outlook/Thunderbird) ou .pdf para guardar na pasta do caso.";
+    statusEl.textContent = "Arraste para aqui o ficheiro de encerramento (Ofício, Auto de Notícia ou E-mail enviado .msg/.eml/.pdf).";
     clearBtn?.classList.add("hidden");
     return;
   }
-  const kb = Math.max(1, Math.round((currentDispatchProof.tamanho_bytes || 0) / 1024));
+  const kb = active.tamanho_bytes ? ` (${Math.max(1, Math.round(active.tamanho_bytes / 1024))} KB)` : "";
+  const hashShort = active.sha256 ? ` — SHA-256: <code>${active.sha256.slice(0, 16)}…</code>` : "";
   statusEl.className = "";
-  statusEl.innerHTML = `Comprovativo: <strong>${currentDispatchProof.nome}</strong> (${kb} KB) — SHA-256: <code>${currentDispatchProof.sha256.slice(0, 16)}…</code>`;
+  statusEl.innerHTML = `Ficheiro de encerramento: <strong>${active.nome || active.ficheiro_nome}</strong>${kb}${hashShort}`;
   clearBtn?.classList.remove("hidden");
 }
 
-async function attachDispatchProofFile(file) {
+async function attachClosureFile(file) {
   if (!file) return;
   const buffer = await file.arrayBuffer();
   const sha256 = await sha256HexFromBuffer(buffer);
-  const recInput = document.getElementById("mpRecipientInput");
-  const sentInput = document.getElementById("mpSentAtInput");
+  const dtInput = document.getElementById("closureDateTimeInput");
+  const tgInput = document.getElementById("closureTargetInput");
 
   let extractedTo = "";
   let extractedDateLocal = "";
@@ -676,61 +676,50 @@ async function attachDispatchProofFile(file) {
     }
   }
 
-  if (recInput && !recInput.value.trim() && extractedTo) {
-    recInput.value = extractedTo.slice(0, 160);
+  if (tgInput && !tgInput.value.trim() && extractedTo) {
+    tgInput.value = extractedTo.slice(0, 160);
   }
-  if (sentInput && !sentInput.value && extractedDateLocal) {
-    sentInput.value = extractedDateLocal;
+  if (dtInput && !dtInput.value) {
+    dtInput.value = extractedDateLocal || nowLocalDateTimeISO();
   }
 
-  const recipient = (recInput?.value || extractedTo || "").trim();
-  const sentAt = sentInput?.value || extractedDateLocal || new Date().toISOString();
-
-  currentDispatchProof = {
+  currentClosureFile = {
     file,
     nome: file.name,
-    mime: file.type || "message/rfc822",
+    mime: file.type || "application/octet-stream",
     tamanho_bytes: file.size,
-    sha256,
-    destinatario: recipient,
-    data_envio: sentAt
+    sha256
   };
 
-  if (!dataEnvioEmailInput.value) {
-    dataEnvioEmailInput.value = sentAt.slice(0, 10);
+  if (!dataEnvioEmailInput.value && dtInput?.value) {
+    dataEnvioEmailInput.value = dtInput.value.slice(0, 10);
   }
 
-  const idx = currentEvidences.findIndex((ev) => ev.categoria === "comprovativo_envio_mp");
+  const idx = currentEvidences.findIndex((ev) => ev.categoria === "peca_encerramento");
   const evRecord = {
-    id: idx >= 0 ? currentEvidences[idx].id : `ev-mp-${Date.now()}`,
+    id: idx >= 0 ? currentEvidences[idx].id : `ev-end-${Date.now()}`,
     nome: file.name,
-    mime: currentDispatchProof.mime,
+    mime: currentClosureFile.mime,
     tamanho_bytes: file.size,
     sha256,
-    categoria: "comprovativo_envio_mp"
+    categoria: "peca_encerramento"
   };
   if (idx >= 0) currentEvidences[idx] = evRecord;
   else currentEvidences.push(evRecord);
 
   renderEvidences();
-  renderDispatchProofUI();
-  showBanner(`Comprovativo de envio anexado: ${file.name}`);
+  renderClosureUI();
+  showBanner(`Ficheiro de encerramento associado: ${file.name}`);
 }
 
-async function confirmDispatchProofIfNeeded(targetState) {
-  if (targetState !== "ENCAMINHAMENTO") return true;
-  if (currentDispatchProof || currentEvidences.some((e) => e.categoria === "comprovativo_envio_mp")) {
-    return true;
+const CLOSURE_STATES = new Set(["ELABORAR_AUTO", "ENCAMINHAMENTO", "ARQUIVAMENTO"]);
+
+async function confirmClosureIfNeeded(targetState) {
+  if (!CLOSURE_STATES.has(targetState)) return true;
+  const dtInput = document.getElementById("closureDateTimeInput");
+  if (dtInput && !dtInput.value) {
+    dtInput.value = nowLocalDateTimeISO();
   }
-  const proceed = window.confirm(
-    "Este caso vai para Reencaminhado (Ministério Público), mas ainda não anexou o ficheiro do e-mail enviado (.eml/.msg/.pdf). Deseja guardar mesmo assim?"
-  );
-  if (!proceed) {
-    updateDispatchBoxVisibility();
-    document.getElementById("mpDispatchBox")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    return false;
-  }
-  await appendAuditLog(currentCaseId, "ENVIO_MP_SEM_COMPROVATIVO", "Guardado em ENCAMINHAMENTO sem ficheiro de comprovativo anexado.", getActiveUser());
   return true;
 }
 
@@ -776,12 +765,12 @@ async function saveCurrentCase(estadoOverride = null, syncNetwork = true) {
     texto_expediente: emailBodyInput.value,
     ramo_decisao: ramo,
     estado: mappedState,
-    encaminhamento_mp: currentDispatchProof
+    encerramento: (document.getElementById("closureDateTimeInput")?.value || currentClosureFile || document.getElementById("closureTargetInput")?.value.trim())
       ? {
-          ficheiro_nome: currentDispatchProof.nome,
-          sha256: currentDispatchProof.sha256,
-          destinatario: (document.getElementById("mpRecipientInput")?.value || currentDispatchProof.destinatario || "").trim(),
-          data_envio: document.getElementById("mpSentAtInput")?.value || currentDispatchProof.data_envio || new Date().toISOString()
+          data_hora: document.getElementById("closureDateTimeInput")?.value || nowLocalDateTimeISO(),
+          destino: (document.getElementById("closureTargetInput")?.value || "").trim(),
+          ficheiro_nome: currentClosureFile?.nome || null,
+          sha256: currentClosureFile?.sha256 || null
         }
       : null,
     network_folder: currentNetworkMeta.folder,
@@ -815,7 +804,7 @@ async function saveCurrentCase(estadoOverride = null, syncNetwork = true) {
     const syncRes = await syncCaseToNetworkFolder(sharedDirHandle, pkg, {
       previousFolder: currentNetworkMeta.folder,
       previousFileName: currentNetworkMeta.fileName,
-      dispatchProofFile: currentDispatchProof?.file || null
+      closureFile: currentClosureFile?.file || null
     });
 
     if (syncRes.conflict) {
@@ -899,6 +888,13 @@ async function loadCaseById(id) {
 
   const minutas = await getRecord("minutas", `min-${id}`);
   draftsEditor.setDrafts(minutas || {}, RAMO_TO_TAB[exp.ramo_decisao] || "email");
+
+  currentClosureFile = null;
+  const clDt = document.getElementById("closureDateTimeInput");
+  const clTg = document.getElementById("closureTargetInput");
+  if (clDt) clDt.value = exp.encerramento?.data_hora || "";
+  if (clTg) clTg.value = exp.encerramento?.destino || "";
+  renderClosureUI(exp.encerramento?.ficheiro_nome ? exp.encerramento : null);
 
   await refreshAuditLogs();
   syncTopbarKpis();
@@ -1117,18 +1113,23 @@ document.getElementById("btnSaveLocal").addEventListener("click", async () => {
   const targetState = stateBadge.textContent && stateBadge.textContent !== "INGESTAO_SIOP_D"
     ? stateBadge.textContent
     : (RAMO_TO_STATE[ramoDecisaoSelect.value] || "AGUARDA_RESPOSTA_EMAIL");
-  if (!(await confirmDispatchProofIfNeeded(targetState))) return;
+  if (!(await confirmClosureIfNeeded(targetState))) return;
   const saved = await saveCurrentCase(null, true);
   const netMsg = sharedDirHandle ? ` e sincronizado na rede (${mapStateToFolderInfo(saved.estado).folder})` : " localmente";
   showBanner(`Expediente guardado${netMsg}.`);
 });
 
 document.getElementById("btnNextCase").addEventListener("click", async () => {
-  if (!emailBodyInput.value.trim() && !refSiopInput.value.trim()) {
+  if (!emailBodyInput.value.trim() && !refSiopInput.value.trim() && !nupInput.value.trim()) {
     createNewCaseState();
     await refreshCaseTree();
     return;
   }
+  if (!validateRequiredFileDoc()) return;
+  const targetState = stateBadge.textContent && stateBadge.textContent !== "INGESTAO_SIOP_D"
+    ? stateBadge.textContent
+    : (RAMO_TO_STATE[ramoDecisaoSelect.value] || "AGUARDA_RESPOSTA_EMAIL");
+  await confirmClosureIfNeeded(targetState);
   const saved = await saveCurrentCase(null, true);
   const folderLabel = mapStateToFolderInfo(saved.estado).label;
   createNewCaseState();
@@ -1211,7 +1212,8 @@ ramoDecisaoSelect.addEventListener("change", async () => {
   const ramo = ramoDecisaoSelect.value;
   const nextState = RAMO_TO_STATE[ramo] || "AGUARDA_RESPOSTA_EMAIL";
   stateBadge.textContent = nextState;
-  updateDispatchBoxVisibility();
+  const clDt = document.getElementById("closureDateTimeInput");
+  if (CLOSURE_STATES.has(nextState) && clDt && !clDt.value) clDt.value = nowLocalDateTimeISO();
   draftsEditor.activeTab = RAMO_TO_TAB[ramo] || "email";
   draftsEditor.render();
   syncTopbarKpis();
@@ -1473,50 +1475,50 @@ if (btnListModels) {
 }
 
 
-document.getElementById("mpDispatchFileInput")?.addEventListener("change", async (e) => {
+document.getElementById("closureFileInput")?.addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
-  if (file) await attachDispatchProofFile(file);
+  if (file) await attachClosureFile(file);
   e.target.value = "";
 });
 
-const mpDispatchBox = document.getElementById("mpDispatchBox");
-if (mpDispatchBox) {
+const caseClosureBox = document.getElementById("caseClosureBox");
+if (caseClosureBox) {
   ["dragenter", "dragover"].forEach((evt) => {
-    mpDispatchBox.addEventListener(evt, (e) => {
+    caseClosureBox.addEventListener(evt, (e) => {
       e.preventDefault();
       e.stopPropagation();
-      mpDispatchBox.classList.add("is-dragover");
+      caseClosureBox.classList.add("is-dragover");
     });
   });
   ["dragleave", "dragend"].forEach((evt) => {
-    mpDispatchBox.addEventListener(evt, (e) => {
+    caseClosureBox.addEventListener(evt, (e) => {
       e.preventDefault();
       e.stopPropagation();
-      mpDispatchBox.classList.remove("is-dragover");
+      caseClosureBox.classList.remove("is-dragover");
     });
   });
-  mpDispatchBox.addEventListener("drop", async (e) => {
+  caseClosureBox.addEventListener("drop", async (e) => {
     e.preventDefault();
     e.stopPropagation();
-    mpDispatchBox.classList.remove("is-dragover");
+    caseClosureBox.classList.remove("is-dragover");
     const file = e.dataTransfer?.files?.[0];
     if (file) {
-      await attachDispatchProofFile(file);
+      await attachClosureFile(file);
       return;
     }
     const textDrop = (e.dataTransfer?.getData("text/plain") || e.dataTransfer?.getData("text/uri-list") || "").trim();
     if (textDrop) {
-      showBanner("Foi arrastado texto/ligação do webmail sem ficheiro original. Guarde/exporte como .eml ou .pdf e arraste esse ficheiro.", true);
+      showBanner("Foi arrastado texto/ligação sem ficheiro original. Guarde/exporte o e-mail (.msg/.eml/.pdf) e arraste esse ficheiro.", true);
     }
   });
 }
 
-document.getElementById("btnClearMpDispatch")?.addEventListener("click", () => {
-  currentDispatchProof = null;
-  currentEvidences = currentEvidences.filter((ev) => ev.categoria !== "comprovativo_envio_mp");
+document.getElementById("btnClearClosureFile")?.addEventListener("click", () => {
+  currentClosureFile = null;
+  currentEvidences = currentEvidences.filter((ev) => ev.categoria !== "peca_encerramento");
   renderEvidences();
-  renderDispatchProofUI();
-  showBanner("Comprovativo de envio removido.");
+  renderClosureUI();
+  showBanner("Ficheiro de encerramento removido.");
 });
 
 // --- CONTROLOS DA ÁRVORE ESTILO WINDOWS ---
