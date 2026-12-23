@@ -1017,14 +1017,6 @@ function renderCaseTree(entries, meta = {}) {
   }
 }
 
-
-
-    groupEl.appendChild(headerBtn);
-    groupEl.appendChild(childrenEl);
-    caseTreeContainer.appendChild(groupEl);
-  }
-}
-
 async function openCaseFromTree(item) {
   if (sharedDirHandle && item.folder && item.fileName && (await verifyDirPermission(sharedDirHandle, false))) {
     try {
