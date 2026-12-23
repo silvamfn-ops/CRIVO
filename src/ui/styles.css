@@ -1741,3 +1741,45 @@ body.sidebar-collapsed .user-switcher-box {
 .win-tree .tree-leaf-meta.sla-exp {
   color: #f87171;
 }
+
+
+.win-tree .tree-subgroup.is-collapsed > .tree-children {
+  display: none;
+}
+
+.win-tree .tree-leaf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 2px 5px 2px 8px;
+  white-space: nowrap;
+}
+
+.win-tree .win-leaf-main {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.win-tree .tree-leaf-label {
+  display: block;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.8px;
+}
+
+.win-tree .tree-leaf-right {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}

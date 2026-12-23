@@ -838,8 +838,9 @@ Receção: ${item.data_rececao || "-"} | Limite: ${item.data_limite_resposta || 
     <span class="win-tree-branch" aria-hidden="true"></span>
     <span class="win-leaf-main">
       ${WIN_DOC_SVG}
-      <span class="tree-leaf-inline">${fileDocLabel} <span class="tree-leaf-sep">|</span> <span class="tree-leaf-meta ${slaClass}">${metaSuffix}</span></span>
+      <span class="tree-leaf-label">${fileDocLabel}</span>
     </span>
+    <span class="tree-leaf-right"><span class="tree-leaf-sep">|</span> <span class="tree-leaf-meta ${slaClass}">${metaSuffix}</span></span>
   `;
 
   leafBtn.addEventListener("click", async () => {
