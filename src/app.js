@@ -788,7 +788,7 @@ function renderCaseTree(entries, meta = {}) {
   const rootName = sharedDirHandle ? sharedDirHandle.name : "Repositório Local (SIOP-D)";
   const rootHeader = document.createElement("div");
   rootHeader.className = "win-tree-root";
-  rootHeader.innerHTML = `${WIN_ROOT_SVG}<span class="tree-leaf-ref" title="${rootName}">${rootName} (${entries.length})</span>`;
+  rootHeader.innerHTML = `${WIN_ROOT_SVG}<span class="tree-leaf-ref" title="${rootName}">${rootName}</span><span class="tree-count">${entries.length}</span>`;
   caseTreeContainer.appendChild(rootHeader);
 
   if (sharedDirHandle && meta.networkReadOk === false) {
@@ -875,13 +875,14 @@ function renderCaseTree(entries, meta = {}) {
           ? item.data_limite_resposta.slice(5)
           : (item.data_rececao ? item.data_rececao.slice(5) : "");
 
+        const compactLabel = assuntoText ? `${nupPrimary} · ${assuntoText}` : nupPrimary;
         leafBtn.title = `${nupPrimary}${assuntoText ? ` — ${assuntoText}` : ""}${fileDocHint ? ` (${fileDocHint})` : ""}
 Receção: ${item.data_rececao || "-"} | Limite: ${item.data_limite_resposta || "-"}`;
         leafBtn.innerHTML = `
+          <span class="win-tree-branch" aria-hidden="true"></span>
           <span class="win-leaf-main">
             ${WIN_DOC_SVG}
-            <span class="tree-leaf-nup">${nupPrimary}</span>
-            ${assuntoText ? `<span class="tree-leaf-assunto">${assuntoText}</span>` : ""}
+            <span class="tree-leaf-label">${compactLabel}</span>
           </span>
           ${slaBadgeHtml || `<span class="tree-leaf-sub">${dateHint}</span>`}
         `;
