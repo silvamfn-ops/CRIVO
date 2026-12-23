@@ -1552,14 +1552,15 @@ body.sidebar-collapsed .user-switcher-box {
 }
 
 
+
 /* ==========================================================================
-   EXPLORADOR SIOP-D — ÁRVORE COMPACTA, SEM NEGRITOS E COM GUIAS DE NÍVEL
+   EXPLORADOR SIOP-D — APENAS Nº FILEDOC, SEM NEGRITOS E COM GUIAS DE NÍVEL
    ========================================================================== */
 .win-tree {
   font-weight: 400;
   font-size: 11.5px;
   line-height: 1.25;
-  overflow-x: auto;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 2px 0;
 }
@@ -1658,14 +1659,19 @@ body.sidebar-collapsed .user-switcher-box {
   white-space: nowrap;
 }
 
-.win-tree .tree-leaf-sub {
+.win-tree .tree-leaf-sub,
+.win-tree .sla-badge {
   flex-shrink: 0;
+  margin-left: auto;
+  text-align: right;
   font-size: 10px;
   color: #94a3b8;
 }
 
 .win-tree .tree-count {
   flex-shrink: 0;
+  margin-left: auto;
+  text-align: right;
   font-size: 10px;
   color: #94a3b8;
   padding: 0 4px;
