@@ -482,7 +482,7 @@ body.focus-col3 .panel:not(#col3) { display: none; }
 
 /* ÁRVORE DE EXPEDIENTES POR ESTADO NA BARRA LATERAL */
 .sidebar {
-  width: 284px;
+  width: 304px;
 }
 
 .tree-section {
@@ -1189,7 +1189,7 @@ body.focus-col3 .panel:not(#col3) { display: none; }
 
 /* ÁRVORE DE EXPEDIENTES POR ESTADO NA BARRA LATERAL */
 .sidebar {
-  width: 284px;
+  width: 304px;
 }
 
 .tree-section {
@@ -1782,4 +1782,10 @@ body.sidebar-collapsed .user-switcher-box {
   white-space: nowrap;
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 901px) {
+  body:not(.sidebar-collapsed) .sidebar {
+    width: 304px;
+  }
 }
