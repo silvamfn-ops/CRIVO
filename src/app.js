@@ -1018,33 +1018,6 @@ function renderCaseTree(entries, meta = {}) {
 }
 
 
-        const nupPrimary = (item.nup_processo || item.nup_registo || "").trim() || item.id;
-        const assuntoText = (item.ref_siop_d || "").trim();
-        const fileDocHint = item.nup_registo ? `FileDoc: ${item.nup_registo}` : "";
-        const dateHint = item.data_limite_resposta && group.state === "AGUARDA_RESPOSTA_EMAIL"
-          ? item.data_limite_resposta.slice(5)
-          : (item.data_rececao ? item.data_rececao.slice(5) : "");
-
-        const fileDocLabel = (item.nup_registo || "").trim() || nupPrimary;
-        leafBtn.title = `FileDoc: ${fileDocLabel}${item.nup_processo ? ` | NUP: ${item.nup_processo}` : ""}${assuntoText ? ` | Assunto: ${assuntoText}` : ""}
-Receção: ${item.data_rececao || "-"} | Limite: ${item.data_limite_resposta || "-"}`;
-        leafBtn.innerHTML = `
-          <span class="win-tree-branch" aria-hidden="true"></span>
-          <span class="win-leaf-main">
-            ${WIN_DOC_SVG}
-            <span class="tree-leaf-label">${fileDocLabel}</span>
-          </span>
-          ${slaBadgeHtml || `<span class="tree-leaf-sub">${dateHint}</span>`}
-        `;
-
-        leafBtn.addEventListener("click", async () => {
-          switchMainView("cockpit", "all");
-          await openCaseFromTree(item);
-        });
-
-        childrenEl.appendChild(leafBtn);
-      }
-    }
 
     groupEl.appendChild(headerBtn);
     groupEl.appendChild(childrenEl);
