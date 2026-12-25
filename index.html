@@ -108,20 +108,33 @@
     <div class="main-wrap">
       <header class="topbar">
         <div class="topbar-left">
-          <span id="stateBadge" class="state-pill">INGESTAO_SIOP_D</span>
+          <div class="stage-indicator" title="Etapa atual do fluxo de trabalho">
+            <span class="stage-dot"></span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span class="stage-prefix">ETAPA:</span>
+            <span id="stateBadge" class="stage-value">INGESTAO_SIOP_D</span>
+          </div>
+
           <div class="kpi-strip">
             <div class="kpi-card">
               <span class="kpi-label">Operador</span>
               <strong id="kpiOperator">Geral</strong>
             </div>
+            <div class="kpi-divider"></div>
             <div class="kpi-card">
               <span class="kpi-label">Checklist</span>
               <strong id="kpiChecklist">0/6</strong>
             </div>
+            <div class="kpi-divider"></div>
             <div class="kpi-card">
               <span class="kpi-label">Confiança</span>
               <strong id="kpiConfidence">---</strong>
             </div>
+            <div class="kpi-divider"></div>
             <div class="kpi-card">
               <span class="kpi-label">Prazo</span>
               <strong id="kpiDeadline">---</strong>
@@ -135,7 +148,12 @@
           <div class="topbar-divider"></div>
           <button id="btnInstallApp" type="button" class="btn btn-ghost btn-topbar hidden" title="Instalar CRIVO como aplicação no PC">Instalar</button>
           <button id="btnToggleFullscreen" type="button" class="btn btn-ghost btn-topbar" title="Alternar ecrã inteiro (F11)">Ecrã Inteiro</button>
-          <button id="btnOpenSettingsTop" type="button" class="btn btn-ghost btn-topbar" title="Abrir separador Configurações & Admin">Configurações</button>
+          <button id="btnOpenSettingsTop" type="button" class="btn btn-ghost btn-topbar btn-icon-topbar" title="Configurações &amp; Admin" aria-label="Configurações &amp; Admin">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </button>
           <button id="btnExportPackage" type="button" class="btn btn-secondary btn-topbar">Exportar .secpol</button>
           <label class="btn btn-secondary btn-topbar file-label">
             Importar
@@ -254,16 +272,23 @@
               </ul>
             </div>
 
-            <div class="actions-row primary-action-bar">
-              <button id="btnSaveLocal" type="button" class="btn btn-secondary" title="Guardar expediente (Ctrl+S)">
-                Guardar <kbd class="kbd-light">Ctrl+S</kbd>
+            <div class="primary-action-stack">
+              <button id="btnAnalyze" type="button" class="btn btn-primary-ai" title="Executar Triagem IA (Ctrl+Enter)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/>
+                </svg>
+                <span id="btnAnalyzeLabel">Analisar Triagem (IA)</span>
+                <kbd class="kbd-primary">Ctrl+↵</kbd>
               </button>
-              <button id="btnAnalyze" type="button" class="btn btn-primary btn-grow" title="Executar Triagem IA (Ctrl+Enter)">
-                Analisar Triagem (IA) <kbd class="kbd-primary">Ctrl+↵</kbd>
-              </button>
-              <button id="btnNextCase" type="button" class="btn btn-accent" title="Guarda o estado atual na pasta de rede e abre novo expediente">
-                Concluir →
-              </button>
+
+              <div class="secondary-action-grid">
+                <button id="btnSaveLocal" type="button" class="btn btn-secondary" title="Guardar expediente (Ctrl+S)">
+                  Guardar <kbd class="kbd-light">Ctrl+S</kbd>
+                </button>
+                <button id="btnNextCase" type="button" class="btn btn-accent-soft" title="Guarda o estado atual na pasta de rede e abre novo expediente">
+                  Concluir →
+                </button>
+              </div>
             </div>
 
             <hr class="divider" />

@@ -631,18 +631,29 @@ function checkAndPromptArchiveSuggestion({ forceOpen = false } = {}) {
 }
 
 
+function setAnalyzeButtonLabel(text) {
+  const lbl = document.getElementById("btnAnalyzeLabel");
+  if (lbl) {
+    lbl.textContent = text;
+    return;
+  }
+  const btn = document.getElementById("btnAnalyze");
+  if (btn) btn.textContent = text;
+}
+
 function updateAnalysisStaleBadge() {
-  const btnAnalyze = document.getElementById("btnAnalyze");
+  const lbl = document.getElementById("btnAnalyzeLabel");
+  const currentText = lbl ? lbl.textContent : document.getElementById("btnAnalyze")?.textContent;
   const badge = document.getElementById("confidenceBadge");
   if (analysisStale) {
-    if (btnAnalyze) btnAnalyze.textContent = "Reanalisar Triagem (IA)";
+    setAnalyzeButtonLabel("Reanalisar Triagem (IA)");
     if (badge && !badge.textContent.includes("Desatualizado")) {
       badge.className = "chip chip-warn";
       badge.title = "Foram alterados ou removidos anexos após a última análise.";
     }
   } else {
-    if (btnAnalyze && btnAnalyze.textContent === "Reanalisar Triagem (IA)") {
-      btnAnalyze.textContent = "Analisar Triagem (IA)";
+    if (currentText === "Reanalisar Triagem (IA)") {
+      setAnalyzeButtonLabel("Analisar Triagem (IA)");
     }
   }
 }
@@ -1795,12 +1806,12 @@ document.getElementById("btnAnalyze").addEventListener("click", async () => {
 
   const btn = document.getElementById("btnAnalyze");
   btn.disabled = true;
-  btn.textContent = "A analisar...";
+  setAnalyzeButtonLabel("A analisar...");
   stateBadge.textContent = "TRIAGEM_IA";
 
   if (!validateRequiredFileDoc()) {
     btn.disabled = false;
-    btn.textContent = "Analisar Triagem (IA)";
+    setAnalyzeButtonLabel("Analisar Triagem (IA)");
     return;
   }
   try {
@@ -1882,7 +1893,7 @@ document.getElementById("btnAnalyze").addEventListener("click", async () => {
     showBanner(err.message, true);
   } finally {
     btn.disabled = false;
-    btn.textContent = "Analisar Triagem (IA)";
+    setAnalyzeButtonLabel("Analisar Triagem (IA)");
   }
 });
 
