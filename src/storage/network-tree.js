@@ -510,3 +510,81 @@ export async function wipeNetworkRepository(rootHandle) {
   await writeNetworkIndexFile(rootHandle, []);
   return deletedCount;
 }
+
+const SOFT_LOCK_TTL_MS = 120 * 1000; // 2 minutos de validade por heartbeat
+
+function getLockFileName(caseId) {
+  return `${sanitizeFileName(caseId)}.lock.json`;
+}
+
+async function getLocksDirectory(rootHandle, create = true) {
+  return rootHandle.getDirectoryHandle(".locks", { create });
+}
+
+export async function acquireOrRefreshCaseSoftLock(rootHandle, caseId, operatorName = "") {
+  if (!rootHandle || !caseId) return { lockedByOther: false };
+  const deviceId = getOrCreateDeviceId();
+  const nowMs = Date.now();
+  const lockFileName = getLockFileName(caseId);
+
+  try {
+    const locksDir = await getLocksDirectory(rootHandle, true);
+    let existing = null;
+    try {
+      const fh = await locksDir.getFileHandle(lockFileName, { create: false });
+      const file = await fh.getFile();
+      existing = JSON.parse(await file.text());
+    } catch {
+      existing = null;
+    }
+
+    if (existing && existing.device_id && existing.device_id !== deviceId) {
+      const expiresMs = Date.parse(existing.expires_at || "");
+      if (!Number.isNaN(expiresMs) && expiresMs > nowMs) {
+        return {
+          lockedByOther: true,
+          lock: existing
+        };
+      }
+    }
+
+    const lockPayload = {
+      case_id: caseId,
+      device_id: deviceId,
+      operator: operatorName || existing?.operator || "Operador",
+      acquired_at: existing?.device_id === deviceId && existing?.acquired_at ? existing.acquired_at : new Date(nowMs).toISOString(),
+      heartbeat_at: new Date(nowMs).toISOString(),
+      expires_at: new Date(nowMs + SOFT_LOCK_TTL_MS).toISOString()
+    };
+
+    const wfHandle = await locksDir.getFileHandle(lockFileName, { create: true });
+    const writable = await wfHandle.createWritable();
+    await writable.write(JSON.stringify(lockPayload, null, 2));
+    await writable.close();
+
+    return {
+      lockedByOther: false,
+      lock: lockPayload
+    };
+  } catch {
+    // Em pasta apenas de leitura ou bloqueio transitório, não impedir o acesso local
+    return { lockedByOther: false };
+  }
+}
+
+export async function releaseCaseSoftLock(rootHandle, caseId) {
+  if (!rootHandle || !caseId) return;
+  const deviceId = getOrCreateDeviceId();
+  const lockFileName = getLockFileName(caseId);
+  try {
+    const locksDir = await getLocksDirectory(rootHandle, false);
+    const fh = await locksDir.getFileHandle(lockFileName, { create: false });
+    const file = await fh.getFile();
+    const existing = JSON.parse(await file.text());
+    if (!existing?.device_id || existing.device_id === deviceId) {
+      await locksDir.removeEntry(lockFileName);
+    }
+  } catch {
+    // Lock já removido ou inexistente
+  }
+}

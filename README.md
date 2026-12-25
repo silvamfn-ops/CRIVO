@@ -1,17 +1,23 @@
-# CRIVO — Sprint 3 (Release Final)
+# CRIVO — Análise e Triagem Assistida (GNR • SIOP-D)
 
-Aplicação web **Local-First** de triagem e análise jurídico-operacional para a **Secção Policial** (gestão de registos **FileDoc** e **Ref. SIOP-D**).
+Aplicação Web Progressiva (PWA) **Local-First** em JavaScript puro (ES Modules, sem dependências externas) para triagem de expediente digital SIOP-D, verificação de suficiência probatória e geração controlada de minutas operacionais.
 
-## Estrutura do Pacote
-- `index.html` — Interface de 3 painéis (Árvore compacta de expedientes, Formulário técnico e Minutas/Auditoria).
-- `css/style.css` — Tema escuro de alto contraste otimizado para postos de trabalho.
-- `js/app.js` — Controlador principal, gestão de estado, importação por arrasto e geração de minutas.
-- `js/storage.js` — Persistência `IndexedDB` + sincronização incremental em pasta partilhada via `_index.secpol.json` e controlo de concorrência (*soft-lock*).
-- `js/worker.js` — *Web Worker* dedicado para cálculo assíncrono de hashes `SHA-256` e pesquisa textual instantânea.
-- `js/parsers.js` — Extração automática de metadados de `.eml`, `.txt` e `.pdf`, e mascaramento de dados pessoais (PII).
-- `js/templates.js` — Minutas normalizadas de encaminhamento e resposta.
+## Estrutura do Projeto
+- `index.html`: Interface com barra lateral recolhível, KPIs e Cockpit de 3 colunas (adaptável a monitor vertical).
+- `manifest.webmanifest` & `sw.js`: Suporte PWA instalável e funcionamento *offline*.
+- `src/config/prompt.js`: Prompt jurídico-operacional PT-PT e parâmetros de contexto.
+- `src/storage/db.js`: Persistência local independente em IndexedDB (`secpolai_db`) + `device_id` único por posto.
+- `src/storage/crypto.js`: Cálculo de hashes SHA-256 (Web Crypto API) para cadeia de custódia e pacotes.
+- `src/storage/share-package.js`: Exportação/importação `.secpol.json` para partilha via pasta de rede local (SMB) com deteção de conflitos.
+- `src/ai/gemini-client.js`: Cliente REST para Gemini API com timeout e separação JSON/Markdown.
+- `src/validators/guardrails.js`: Bloqueio determinístico de travessões, termos proibidos e validação de marcadores.
+- `src/ui/styles.css`, `src/ui/checklist.js`, `src/ui/drafts-editor.js`: Componentes visuais e editor de minutas.
+- `src/app.js`: Orquestração da máquina de estados SIOP-D e gestão da chave API em memória.
 
-## Utilização
-1. Extraia o ficheiro `CRIVO_Sprint3_Final.zip` para uma pasta local.
-2. Abra através de um servidor HTTP local (ex: `npx serve .` ou `python -m http.server 8080`) no Chrome ou Edge para ativar os *ES Modules*, *Web Workers* e a *File System Access API*.
-3. Opcionalmente, clique em **Pasta Partilhada** para apontar para a pasta de rede da Secção Policial e ativar a sincronização incremental via `_index.secpol.json`.
+## Como Executar Localmente (PC1 / PC2)
+1. Abrir um terminal na pasta `secpolai` e iniciar um servidor HTTP local:
+   - Python: `python -m http.server 8080`
+   - Node: `npx serve -p 8080`
+2. Aceder no Microsoft Edge ou Google Chrome a `http://localhost:8080`.
+3. Opcionalmente, instalar como aplicação (*Instalar CRIVO* na barra de endereço).
+4. Introduzir a chave API do Gemini no cabeçalho (mantida apenas em memória de sessão; nunca gravada em disco nem no GitHub).

@@ -31,7 +31,9 @@ import {
   incrementalSyncFromNetwork,
   rebuildNetworkIndex,
   readPackageFromNetworkLocation,
-  wipeNetworkRepository
+  wipeNetworkRepository,
+  acquireOrRefreshCaseSoftLock,
+  releaseCaseSoftLock
 } from "./storage/network-tree.js";
 import { analyzeExpediente, listAvailableModels } from "./ai/gemini-client.js";
 import { getDefaultChecklist, renderChecklist } from "./ui/checklist.js";
@@ -76,6 +78,57 @@ let removedEvidenceIds = [];
 let sharedDirHandle = null;
 let pendingImport = null;
 let currentNetworkMeta = { folder: null, fileName: null, loadedRemoteUpdatedAt: null };
+let activeSoftLockCaseId = null;
+let softLockHeartbeatTimer = null;
+
+function stopSoftLockHeartbeat() {
+  if (softLockHeartbeatTimer) {
+    clearInterval(softLockHeartbeatTimer);
+    softLockHeartbeatTimer = null;
+  }
+}
+
+async function releaseActiveSoftLockIfAny() {
+  stopSoftLockHeartbeat();
+  if (activeSoftLockCaseId && sharedDirHandle) {
+    const prevId = activeSoftLockCaseId;
+    activeSoftLockCaseId = null;
+    await releaseCaseSoftLock(sharedDirHandle, prevId);
+  } else {
+    activeSoftLockCaseId = null;
+  }
+}
+
+async function startOrVerifyCaseSoftLock(caseId) {
+  if (!caseId || !sharedDirHandle) return { lockedByOther: false };
+  if (!(await verifyDirPermission(sharedDirHandle, false))) return { lockedByOther: false };
+
+  if (activeSoftLockCaseId && activeSoftLockCaseId !== caseId) {
+    await releaseActiveSoftLockIfAny();
+  }
+
+  const res = await acquireOrRefreshCaseSoftLock(sharedDirHandle, caseId, getActiveUser());
+  if (res.lockedByOther) {
+    stopSoftLockHeartbeat();
+    activeSoftLockCaseId = null;
+    const who = res.lock?.operator || res.lock?.device_id || "outro posto";
+    const dev = res.lock?.device_id ? ` (${res.lock.device_id})` : "";
+    showBanner(`Aviso de edição simultânea: expediente aberto por ${who}${dev}. Evite sobrepor alterações.`, true);
+    return res;
+  }
+
+  activeSoftLockCaseId = caseId;
+  stopSoftLockHeartbeat();
+  softLockHeartbeatTimer = setInterval(async () => {
+    if (!activeSoftLockCaseId || !sharedDirHandle) {
+      stopSoftLockHeartbeat();
+      return;
+    }
+    await acquireOrRefreshCaseSoftLock(sharedDirHandle, activeSoftLockCaseId, getActiveUser());
+  }, 45 * 1000);
+
+  return res;
+}
 const collapsedGroups = new Set();
 
 const deviceBadge = document.getElementById("deviceBadge");
@@ -366,6 +419,7 @@ function syncTopbarKpis() {
 }
 
 function createNewCaseState() {
+  releaseActiveSoftLockIfAny().catch(() => {});
   currentCaseId = `exp-${Date.now()}`;
   currentChecklist = getDefaultChecklist();
   currentEvidences = [];
@@ -1018,7 +1072,10 @@ async function openCaseFromTree(item) {
         fileName: item.fileName,
         loadedRemoteUpdatedAt: pkg?.expediente?.updated_at || item.updated_at
       };
-      showBanner(`Expediente carregado da rede (${item.folder}).`);
+      const lockStatus = await startOrVerifyCaseSoftLock(item.id);
+      if (!lockStatus.lockedByOther) {
+        showBanner(`Expediente carregado da rede (${item.folder}).`);
+      }
       await refreshCaseTree();
       return;
     } catch (err) {
@@ -1245,6 +1302,7 @@ async function saveCurrentCase(estadoOverride = null, syncNetwork = true) {
   await appendAuditLog(currentCaseId, "GUARDADO", `Estado: ${mappedState} | Limite: ${expRecord.data_limite_resposta || "-"}`, owner);
 
   if (syncNetwork && sharedDirHandle && (await verifyDirPermission(sharedDirHandle, false))) {
+    await startOrVerifyCaseSoftLock(currentCaseId);
     const pkg = await buildCasePackage(currentCaseId);
     pkg.expediente._loaded_remote_updated_at = currentNetworkMeta.loadedRemoteUpdatedAt;
     const blobs = await getByExpedienteId("evidencias_blobs", currentCaseId);
@@ -2281,6 +2339,10 @@ document.getElementById("btnArchSugConfirm")?.addEventListener("click", () => ha
 // Inicialização
 window.addEventListener("online", updateNetworkStatus);
 window.addEventListener("offline", updateNetworkStatus);
+
+window.addEventListener("beforeunload", () => {
+  releaseActiveSoftLockIfAny().catch(() => {});
+});
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
