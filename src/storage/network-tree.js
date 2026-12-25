@@ -1,5 +1,9 @@
 import { sha256HexFromString } from "./crypto.js";
-import { getOrCreateDeviceId } from "./db.js";
+import { getOrCreateDeviceId, getRecord } from "./db.js";
+import { applyImportedPackage } from "./share-package.js";
+
+export const NETWORK_INDEX_FILENAME = "_index.secpol.json";
+const LEGACY_NETWORK_INDEX_FILENAME = "indice_expedientes.json";
 
 export const STATE_FOLDERS = [
   {
@@ -158,10 +162,67 @@ export async function ensureNetworkSubfolders(rootHandle) {
 function sanitizeFileName(raw) {
   return (raw || "expediente")
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[̀-ͯ]/g, "")
     .replace(/[^a-zA-Z0-9._-]+/g, "_")
     .replace(/^_+|_+$/g, "")
     .slice(0, 64) || "expediente";
+}
+
+function isStrictlyNewerTimestamp(remoteUpdatedAt, localUpdatedAt) {
+  if (!remoteUpdatedAt) return false;
+  if (!localUpdatedAt) return true;
+  const remoteMs = Date.parse(remoteUpdatedAt);
+  const localMs = Date.parse(localUpdatedAt);
+  if (!Number.isNaN(remoteMs) && !Number.isNaN(localMs)) {
+    return remoteMs > localMs;
+  }
+  return String(remoteUpdatedAt) > String(localUpdatedAt);
+}
+
+async function readIndexFileFromRoot(rootHandle, fileName) {
+  try {
+    const idxHandle = await rootHandle.getFileHandle(fileName, { create: false });
+    const idxFile = await idxHandle.getFile();
+    const parsed = JSON.parse(await idxFile.text());
+    if (Array.isArray(parsed?.entries)) {
+      return parsed;
+    }
+  } catch {
+    // Ficheiro de índice ausente ou ilegível
+  }
+  return null;
+}
+
+async function writeNetworkIndexFile(rootHandle, entries) {
+  const sorted = [...entries].sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
+  const indexData = {
+    schema: "secpolai.network.index.v2",
+    updated_at: new Date().toISOString(),
+    total: sorted.length,
+    entries: sorted
+  };
+  const serialized = JSON.stringify(indexData, null, 2);
+
+  try {
+    const idxHandle = await rootHandle.getFileHandle(NETWORK_INDEX_FILENAME, { create: true });
+    const writable = await idxHandle.createWritable();
+    await writable.write(serialized);
+    await writable.close();
+  } catch {
+    // Sem permissão de escrita ou bloqueio temporário
+  }
+
+  // Manter espelho de retrocompatibilidade com clientes do Sprint 2
+  try {
+    const legacyHandle = await rootHandle.getFileHandle(LEGACY_NETWORK_INDEX_FILENAME, { create: true });
+    const writableLegacy = await legacyHandle.createWritable();
+    await writableLegacy.write(serialized);
+    await writableLegacy.close();
+  } catch {
+    // Ignorar falha no espelho legado
+  }
+
+  return sorted;
 }
 
 export async function syncCaseToNetworkFolder(rootHandle, pkg, options = {}) {
@@ -209,7 +270,6 @@ export async function syncCaseToNetworkFolder(rootHandle, pkg, options = {}) {
   };
   const payload = JSON.stringify(updatedPkg, null, 2);
   updatedPkg.package_sha256 = await sha256HexFromString(payload);
-  const finalJson = JSON.stringify(updatedPkg, null, 2);
 
   let closureNetworkFile = exp.encerramento?.ficheiro_rede || null;
   if (closureFile) {
@@ -225,7 +285,6 @@ export async function syncCaseToNetworkFolder(rootHandle, pkg, options = {}) {
       updatedPkg.expediente.encerramento.ficheiro_rede = closureNetworkFile;
     }
   }
-  const finalJsonWithProof = JSON.stringify(updatedPkg, null, 2);
 
   if (Array.isArray(attachmentBlobs) && attachmentBlobs.length > 0) {
     const anexosDirName = `${baseId}__${sanitizeFileName(exp.id)}_anexos`;
@@ -261,7 +320,23 @@ export async function syncCaseToNetworkFolder(rootHandle, pkg, options = {}) {
     }
   }
 
-  await rebuildNetworkIndex(rootHandle);
+  await upsertNetworkIndexEntry(rootHandle, {
+    id: exp.id,
+    nup_processo: exp.nup_processo || "",
+    ref_siop_d: exp.ref_siop_d || exp.id,
+    nup_registo: exp.nup_registo || "",
+    assunto: exp.assunto || "",
+    data_rececao: exp.data_rececao || "",
+    data_envio_email: exp.data_envio_email || "",
+    data_limite_resposta: exp.data_limite_resposta || "",
+    prazo_dias_uteis: exp.prazo_dias_uteis || 10,
+    operador_responsavel: exp.operador_responsavel || updatedPkg.exported_by_user || "",
+    estado: folderInfo.state,
+    folder: folderInfo.folder,
+    fileName,
+    updated_at: exp.updated_at || updatedPkg.exported_at || "",
+    updated_by: updatedPkg.exported_by_user || updatedPkg.exported_by_device || ""
+  });
 
   return {
     conflict: false,
@@ -269,6 +344,86 @@ export async function syncCaseToNetworkFolder(rootHandle, pkg, options = {}) {
     state: folderInfo.state,
     fileName,
     updatedAt: exp.updated_at
+  };
+}
+
+export async function upsertNetworkIndexEntry(rootHandle, entry) {
+  if (!rootHandle || !entry?.id) return [];
+  const existingIdx =
+    (await readIndexFileFromRoot(rootHandle, NETWORK_INDEX_FILENAME)) ||
+    (await readIndexFileFromRoot(rootHandle, LEGACY_NETWORK_INDEX_FILENAME));
+
+  if (!existingIdx || !Array.isArray(existingIdx.entries)) {
+    return rebuildNetworkIndex(rootHandle);
+  }
+
+  const map = new Map();
+  for (const item of existingIdx.entries) {
+    if (item?.id) map.set(item.id, item);
+  }
+  map.set(entry.id, entry);
+  return writeNetworkIndexFile(rootHandle, Array.from(map.values()));
+}
+
+/**
+ * Sincronização incremental da pasta de rede:
+ * 1. Lê primeiro `_index.secpol.json` (com migração automática do índice legado ou varrimento inicial se ausente).
+ * 2. Compara o campo `updated_at` de cada entrada com o registo local em IndexedDB.
+ * 3. Só descarrega/lê os ficheiros `.secpol.json` individuais cujo `updated_at` seja estritamente mais recente.
+ */
+export async function incrementalSyncFromNetwork(rootHandle) {
+  if (!rootHandle) {
+    return { entries: [], downloadedCount: 0, skippedCount: 0, fromIndex: false };
+  }
+
+  let indexDoc = await readIndexFileFromRoot(rootHandle, NETWORK_INDEX_FILENAME);
+  let fromIndex = Boolean(indexDoc);
+
+  if (!indexDoc) {
+    const legacyDoc = await readIndexFileFromRoot(rootHandle, LEGACY_NETWORK_INDEX_FILENAME);
+    if (legacyDoc) {
+      indexDoc = legacyDoc;
+      fromIndex = true;
+      await writeNetworkIndexFile(rootHandle, legacyDoc.entries);
+    }
+  }
+
+  let entries = [];
+  if (indexDoc && Array.isArray(indexDoc.entries)) {
+    entries = indexDoc.entries;
+  } else {
+    // Primeiro arranque ou índice inexistente: reconstruir índice a partir das pastas e gravar `_index.secpol.json`
+    entries = await rebuildNetworkIndex(rootHandle);
+    fromIndex = false;
+  }
+
+  let downloadedCount = 0;
+  let skippedCount = 0;
+
+  for (const item of entries) {
+    if (!item?.id || !item?.folder || !item?.fileName) continue;
+    const localExisting = await getRecord("expedientes", item.id);
+    const localUpdatedAt = localExisting?.updated_at || "";
+
+    if (!isStrictlyNewerTimestamp(item.updated_at, localUpdatedAt)) {
+      skippedCount += 1;
+      continue;
+    }
+
+    try {
+      const pkg = await readPackageFromNetworkLocation(rootHandle, item.folder, item.fileName);
+      await applyImportedPackage(pkg, localExisting ? localExisting.id : null);
+      downloadedCount += 1;
+    } catch {
+      // Ignorar ficheiro inacessível ou corrompido individualmente
+    }
+  }
+
+  return {
+    entries,
+    downloadedCount,
+    skippedCount,
+    fromIndex
   };
 }
 
@@ -293,6 +448,7 @@ export async function rebuildNetworkIndex(rootHandle) {
           nup_processo: exp.nup_processo || "",
           ref_siop_d: exp.ref_siop_d || exp.id,
           nup_registo: exp.nup_registo || "",
+          assunto: exp.assunto || "",
           data_rececao: exp.data_rececao || "",
           data_envio_email: exp.data_envio_email || "",
           data_limite_resposta: exp.data_limite_resposta || "",
@@ -310,38 +466,18 @@ export async function rebuildNetworkIndex(rootHandle) {
     }
   }
 
-  entries.sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
+  const sorted = await writeNetworkIndexFile(rootHandle, entries);
 
-  const indexData = {
-    schema: "secpolai.network.index.v1",
-    updated_at: new Date().toISOString(),
-    total: entries.length,
-    entries
-  };
-
-  try {
-    const idxHandle = await rootHandle.getFileHandle("indice_expedientes.json", { create: true });
-    const writable = await idxHandle.createWritable();
-    await writable.write(JSON.stringify(indexData, null, 2));
-    await writable.close();
-  } catch {
-    // Sem bloqueio
-  }
-
-  if (entries.length === 0) {
-    try {
-      const idxHandle = await rootHandle.getFileHandle("indice_expedientes.json", { create: false });
-      const idxFile = await idxHandle.getFile();
-      const parsedIdx = JSON.parse(await idxFile.text());
-      if (Array.isArray(parsedIdx?.entries) && parsedIdx.entries.length > 0) {
-        return parsedIdx.entries;
-      }
-    } catch {
-      // Sem índice prévio
+  if (sorted.length === 0) {
+    const fallbackIdx =
+      (await readIndexFileFromRoot(rootHandle, NETWORK_INDEX_FILENAME)) ||
+      (await readIndexFileFromRoot(rootHandle, LEGACY_NETWORK_INDEX_FILENAME));
+    if (Array.isArray(fallbackIdx?.entries) && fallbackIdx.entries.length > 0) {
+      return fallbackIdx.entries;
     }
   }
 
-  return entries;
+  return sorted;
 }
 
 export async function readPackageFromNetworkLocation(rootHandle, folder, fileName) {
@@ -371,6 +507,6 @@ export async function wipeNetworkRepository(rootHandle) {
       // Subpasta ainda não existe
     }
   }
-  await rebuildNetworkIndex(rootHandle);
+  await writeNetworkIndexFile(rootHandle, []);
   return deletedCount;
 }

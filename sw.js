@@ -1,4 +1,4 @@
-const CACHE_NAME = "crivo-shell-v29";
+const CACHE_NAME = "crivo-shell-v30";
 const ASSETS = [
   "./",
   "./index.html",
@@ -16,6 +16,7 @@ const ASSETS = [
   "./src/storage/crypto.js",
   "./src/storage/share-package.js",
   "./src/storage/network-tree.js",
+  "./src/workers/crypto-search.worker.js",
   "./src/ai/gemini-client.js",
   "./src/validators/guardrails.js",
   "./src/ui/styles.css",

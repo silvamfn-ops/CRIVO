@@ -9,7 +9,7 @@ import {
   deleteRecord,
   clearAllLocalRecords
 } from "./storage/db.js";
-import { sha256HexFromBuffer } from "./storage/crypto.js";
+import { sha256HexFromBuffer, searchTreeEntriesAsync } from "./storage/crypto.js";
 import {
   buildCasePackage,
   savePackageToDirectoryOrDownload,
@@ -28,6 +28,7 @@ import {
   loadSavedNetworkDirHandle,
   verifyDirPermission,
   syncCaseToNetworkFolder,
+  incrementalSyncFromNetwork,
   rebuildNetworkIndex,
   readPackageFromNetworkLocation,
   wipeNetworkRepository
@@ -685,18 +686,8 @@ async function refreshCaseTree() {
     if (hasPerm) {
       networkReadOk = true;
       updateNetworkFolderBadge(true, sharedDirHandle.name);
-      entries = await rebuildNetworkIndex(sharedDirHandle);
-      for (const item of entries) {
-        const localExisting = await getRecord("expedientes", item.id);
-        if (!localExisting || (item.updated_at && item.updated_at > (localExisting.updated_at || ""))) {
-          try {
-            const pkg = await readPackageFromNetworkLocation(sharedDirHandle, item.folder, item.fileName);
-            await applyImportedPackage(pkg, localExisting ? localExisting.id : null);
-          } catch {
-            // Ignorar
-          }
-        }
-      }
+      const syncResult = await incrementalSyncFromNetwork(sharedDirHandle);
+      entries = syncResult.entries;
       // Garantir que registos criados localmente e ainda não escritos na rede também aparecem
       const netIds = new Set(entries.map((e) => e.id));
       const localCases = await getAllRecords("expedientes");
@@ -762,12 +753,9 @@ async function refreshCaseTree() {
     });
   }
 
-  const searchQ = (document.getElementById("treeSearchInput")?.value || "").trim().toLowerCase();
+  const searchQ = (document.getElementById("treeSearchInput")?.value || "").trim();
   if (searchQ) {
-    entries = entries.filter((e) => {
-      const hay = `${e.nup_processo || ""} ${e.ref_siop_d || ""} ${e.nup_registo || ""} ${e.data_rececao || ""} ${e.data_limite_resposta || ""} ${e.id || ""}`.toLowerCase();
-      return hay.includes(searchQ);
-    });
+    entries = await searchTreeEntriesAsync(entries, searchQ);
   }
 
   renderCaseTree(entries, { totalBeforeFilter, networkReadOk });
