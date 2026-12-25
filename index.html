@@ -3,588 +3,231 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CRIVO | Análise e Triagem Assistida • GNR (SIOP-D)</title>
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="icon" href="./icons/favicon.ico" sizes="any" />
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
-  <meta name="theme-color" content="#0f3d2e" />
-  <link rel="stylesheet" href="./src/ui/styles.css" />
+  <title>CRIVO — Triagem & Análise Jurídico-Operacional (Secção Policial)</title>
+  <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- BARRA LATERAL ESQUERDA -->
-    <aside id="sidebar" class="sidebar" aria-label="Navegação e Árvore de Expedientes">
-      <div class="sidebar-brand">
-        <img class="brand-mark" src="./icons/icon-192.png" alt="CRIVO" />
-        <div class="brand-copy">
-          <strong>CRIVO</strong>
-          <small>Análise e Triagem Assistida</small>
+    <!-- Topbar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">CRIVO</div>
+        <div>
+          <h1>CRIVO <span class="version-tag">Sprint 3</span></h1>
+          <p class="subtitle">Triagem Jurídico-Operacional • FileDoc &amp; SIOP-D • Local-First</p>
         </div>
-        <button id="btnToggleSidebar" type="button" class="icon-btn" title="Recolher barra lateral">⟨</button>
       </div>
 
-      <!-- UTILIZADOR ATIVO NO POSTO -->
-      <div class="user-switcher-box">
-        <div class="user-switcher-top">
-          <span class="sidebar-label">Operador Ativo</span>
-          <button type="button" id="btnQuickSettingsUser" class="icon-btn-xs" title="Gerir utilizadores nas Configurações">⚙</button>
+      <div class="workspace-bar">
+        <div class="operator-box">
+          <label for="operatorId">Operador:</label>
+          <input id="operatorId" type="text" placeholder="Ex: Cabo Silva / Posto 01" />
         </div>
-        <select id="activeUserSelect" class="sidebar-select" title="Selecionar utilizador ativo"></select>
-        <label class="user-filter-toggle">
-          <input type="checkbox" id="chkOnlyMyRecords" />
-          <span>Mostrar apenas os meus registos</span>
+        <div id="syncStatus" class="status-pill status-local" title="Estado do Repositório">
+          ● Armazenamento Local (IndexedDB)
+        </div>
+        <button id="btnConnectFolder" class="btn btn-secondary" title="Ligar pasta partilhada de rede (File System Access API)">
+          📁 Pasta Partilhada
+        </button>
+        <button id="btnSyncNow" class="btn btn-secondary" title="Sincronizar índice incremental (_index.secpol.json)">
+          🔄 Sincronizar
+        </button>
+        <button id="btnBackup" class="btn btn-secondary" title="Exportar cópia de segurança completa (.json)">
+          💾 Backup
+        </button>
+        <label class="btn btn-secondary file-label" title="Restaurar backup JSON">
+          📥 Restaurar
+          <input id="inputRestoreBackup" type="file" accept=".json" hidden />
         </label>
+        <button id="btnNewCase" class="btn btn-primary">+ Novo Registo</button>
       </div>
+    </header>
 
-      <nav class="nav-list">
-        <button type="button" class="nav-item active" data-view="cockpit" data-focus="all">
-          <span class="nav-dot"></span>
-          <span>Cockpit Completo</span>
-        </button>
-        <button type="button" class="nav-item" data-view="cockpit" data-focus="col1">
-          <span class="nav-dot"></span>
-          <span>1. Entrada & Checklist</span>
-        </button>
-        <button type="button" class="nav-item" data-view="cockpit" data-focus="col2">
-          <span class="nav-dot"></span>
-          <span>2. Parecer Técnico</span>
-        </button>
-        <button type="button" class="nav-item" data-view="cockpit" data-focus="col3">
-          <span class="nav-dot"></span>
-          <span>3. Minutas & Guardrails</span>
-        </button>
-        <button type="button" class="nav-item nav-item-settings" data-view="settings">
-          <span class="nav-dot"></span>
-          <span>⚙ Configurações & Admin</span>
-        </button>
-      </nav>
-
-      <!-- ÁRVORE DE EXPEDIENTES (ESTILO EXPLORADOR WINDOWS) -->
-      <div class="sidebar-section tree-section">
-        <div class="tree-header-row">
-          <span class="sidebar-label">Explorador SIOP-D</span>
-          <div class="tree-header-actions">
-            <button id="btnExpandAllTree" type="button" class="icon-btn-xs" title="Expandir todas as pastas">+</button>
-            <button id="btnCollapseAllTree" type="button" class="icon-btn-xs" title="Recolher todas as pastas">−</button>
-            <button id="btnRefreshTree" type="button" class="icon-btn-xs" title="Atualizar árvore da pasta de rede">↻</button>
-          </div>
-        </div>
-        <div id="networkFolderStatus" class="net-folder-pill warn">Rede: Não ligada (Local)</div>
-
-        <div class="win-tree-search-wrap">
-          <input id="treeSearchInput" type="search" class="win-tree-search" placeholder="Filtrar NUP, FileDoc, Assunto ou data..." aria-label="Filtrar expedientes na árvore" />
+    <!-- Main 3-Pane Layout -->
+    <main class="main-grid">
+      <!-- Left Pane: Tree & Search -->
+      <aside class="pane pane-left">
+        <div class="pane-header">
+          <h2>Expedientes</h2>
+          <span id="caseCountBadge" class="badge">0</span>
         </div>
 
-        <div id="caseTreeContainer" class="case-tree win-tree" role="tree" aria-label="Expedientes agrupados por pasta"></div>
-
-        <div class="sidebar-actions">
-          <button id="btnNewCase" type="button" class="btn btn-accent btn-block">+ Novo Expediente</button>
-          <button id="btnLoadFixture" type="button" class="btn btn-dark-outline btn-block">Caso Exemplo</button>
+        <div class="search-box">
+          <input id="searchInput" type="search" placeholder="Pesquisar FileDoc, SIOP-D, Assunto, texto..." />
+          <select id="filterStatus" aria-label="Filtrar por estado">
+            <option value="ALL">Todos os estados</option>
+            <option value="PENDENTE">Pendente</option>
+            <option value="EM_ANALISE">Em Análise</option>
+            <option value="DESPACHO">Para Despacho</option>
+            <option value="CONCLUIDO">Concluído</option>
+          </select>
         </div>
-      </div>
 
-      <div class="sidebar-footer">
-        <div class="status-row">
-          <span id="deviceBadge" class="meta-pill">Posto: ---</span>
-          <span id="networkBadge" class="meta-pill ok">Online</span>
+        <!-- Dropzone para .eml, .txt, .pdf -->
+        <div id="dropZone" class="dropzone" tabindex="0">
+          <strong>Arraste ficheiros aqui</strong>
+          <span>Suporta <code>.eml</code>, <code>.txt</code> e <code>.pdf</code> para extração automática</span>
+          <input id="filePicker" type="file" accept=".eml,.txt,.pdf" multiple hidden />
         </div>
-        <div class="sidebar-actions">
-          <button id="btnShareDir" type="button" class="btn btn-dark-outline btn-small" title="Ligar pasta partilhada SMB da Secção">Pasta Rede</button>
-          <button id="btnLayoutMode" type="button" class="btn btn-dark-outline btn-small" title="Alternar disposição das colunas">Vista: Auto</button>
-        </div>
-      </div>
-    </aside>
 
-    <!-- ÁREA PRINCIPAL -->
-    <div class="main-wrap">
-      <header class="topbar">
-        <div class="topbar-left">
-          <span id="stateBadge" class="state-pill">INGESTAO_SIOP_D</span>
-          <div class="kpi-strip">
-            <div class="kpi-card">
-              <span class="kpi-label">Operador</span>
-              <strong id="kpiOperator">Geral</strong>
+        <!-- Compact Tree -->
+        <div id="caseTree" class="case-tree" role="tree" aria-label="Árvore de expedientes"></div>
+      </aside>
+
+      <!-- Center Pane: Case Form & Analysis -->
+      <section class="pane pane-center">
+        <div id="emptyState" class="empty-state">
+          <h3>Nenhum expediente selecionado</h3>
+          <p>Selecione um registo na árvore à esquerda, crie um novo registo ou arraste um ficheiro <code>.eml</code>, <code>.txt</code> ou <code>.pdf</code>.</p>
+        </div>
+
+        <form id="caseForm" class="case-form hidden" autocomplete="off">
+          <div class="form-banner">
+            <div class="banner-left">
+              <span id="recordUuidBadge" class="mono-tag">UUID: —</span>
+              <span id="hashBadge" class="mono-tag" title="SHA-256 calculado em Web Worker">SHA-256: —</span>
             </div>
-            <div class="kpi-card">
-              <span class="kpi-label">Checklist</span>
-              <strong id="kpiChecklist">0/6</strong>
-            </div>
-            <div class="kpi-card">
-              <span class="kpi-label">Confiança</span>
-              <strong id="kpiConfidence">---</strong>
-            </div>
-            <div class="kpi-card">
-              <span class="kpi-label">Prazo Resposta</span>
-              <strong id="kpiDeadline">---</strong>
-            </div>
-          </div>
-        </div>
-
-        <div class="topbar-right">
-          <button id="btnInstallApp" type="button" class="btn btn-secondary btn-small hidden" title="Instalar CRIVO como aplicação no PC">Instalar App</button>
-          <button id="btnToggleFullscreen" type="button" class="btn btn-secondary btn-small" title="Alternar ecrã inteiro (F11)">Ecrã Inteiro</button>
-          <span id="topbarApiStatus" class="chip" title="Estado da Chave API Gemini">API: Não configurada</span>
-          <span id="topbarModelBadge" class="chip" title="Modelo Gemini selecionado">gemini-2.5-pro</span>
-          <button id="btnOpenSettingsTop" type="button" class="btn btn-ghost" title="Abrir separador Configurações & Admin">⚙ Configurações</button>
-          <button id="btnExportPackage" type="button" class="btn btn-secondary">Exportar .secpol</button>
-          <label class="btn btn-secondary file-label">
-            Importar
-            <input type="file" id="fileImportPackage" accept=".json,.secpol.json" hidden />
-          </label>
-        </div>
-      </header>
-
-      <div id="statusBanner" class="banner hidden" role="status"></div>
-
-      <!-- VISTA 1: COCKPIT OPERACIONAL -->
-      <main id="cockpitView" class="cockpit">
-        <!-- COLUNA 1: FONTE SIOP-D & CHECKLIST -->
-        <section id="col1" class="panel" aria-label="Fonte SIOP-D e Dados Mínimos">
-          <div class="panel-header">
-            <h2>1. Entrada SIOP-D & Evidências</h2>
-            <div class="panel-header-actions">
-              <button type="button" class="btn-collapse" data-target="col1" title="Recolher/Expandir painel">▾</button>
+            <div class="banner-right">
+              <span id="lockBadge" class="lock-pill lock-free">🔓 Livre para edição</span>
+              <button type="button" id="btnToggleLock" class="btn btn-xs btn-secondary">Bloquear / Libertar</button>
             </div>
           </div>
 
-          <div class="panel-body">
-            <div class="grid-3">
-              <label class="field">
-                <span>NUP</span>
-                <input type="text" id="nupProcessoInput" placeholder="Ex.: 198/26.0T9LSB" />
-              </label>
-              <label class="field">
-                <span>Nº FileDoc *</span>
-                <input type="text" id="nupInput" required placeholder="[inserir Nº FileDoc]" />
-              </label>
-              <label class="field">
-                <span>Assunto</span>
-                <input type="text" id="refSiopInput" placeholder="Ex.: Património, relações financeiras..." />
-              </label>
+          <div class="grid-3">
+            <div class="field">
+              <label for="fileDoc">Nº FileDoc <span class="req">*</span></label>
+              <input id="fileDoc" name="fileDoc" type="text" required placeholder="Obrigatório (ex: FD-2026/00142)" />
             </div>
 
-            <div class="grid-3">
-              <label class="field">
-                <span>Data Receção</span>
-                <input type="date" id="dataRececaoInput" />
-              </label>
-              <label class="field">
-                <span>Fase Triagem</span>
-                <select id="faseTriagemSelect">
-                  <option value="inicial">Inicial</option>
-                  <option value="pos_complemento">Pós-Complemento</option>
-                </select>
-              </label>
-              <label class="field">
-                <span>Prazo (dias úteis)</span>
-                <input type="number" id="prazoDiasInput" value="10" min="1" max="60" />
-              </label>
+            <div class="field">
+              <label for="refSiopd">Ref. SIOP-D</label>
+              <input id="refSiopd" name="refSiopd" type="text" placeholder="Inserção manual pelo operador" />
             </div>
 
-            <div class="grid-2">
-              <label class="field">
-                <span>Data Envio E-mail / Diligência</span>
-                <input type="date" id="dataEnvioEmailInput" />
-              </label>
-              <label class="field">
-                <span>Data Limite Resposta (10 d.u.)</span>
-                <input type="date" id="dataLimiteInput" />
-              </label>
-            </div>
-
-            <div class="grid-2">
-              <label class="field">
-                <span>Operador Responsável</span>
-                <input type="text" id="operadorInput" readonly title="Definido pelo Utilizador Ativo na barra lateral ou Configurações" />
-              </label>
-              <label class="field">
-                <span>Assinatura da Secção (opcional)</span>
-                <input type="text" id="assinaturaInput" placeholder="Opcional (não inventar se omitida)" />
-              </label>
-            </div>
-
-            <div class="field dropzone-wrap" id="emailDropZone">
-              <label for="emailBodyInput"><span>Conteúdo da Mensagem / Expediente</span></label>
-              <textarea id="emailBodyInput" rows="8" placeholder="Cole aqui o texto integral da participação ou arraste um e-mail (.eml, .msg, .txt, .html)..."></textarea>
-              <div class="dropzone-hint">
-                <span>Arraste um ficheiro de e-mail para aqui (regista também o SHA-256 nos anexos).</span>
-                <button type="button" id="btnPickEmailFile" class="link-btn">Selecionar ficheiro</button>
-                <input type="file" id="emailFilePicker" accept=".eml,.msg,.txt,.html,.htm" hidden />
-              </div>
-            </div>
-
-                        <div class="evidence-box" id="threadTimelineBox">
-              <div class="evidence-header">
-                <strong>Cronologia de Mensagens (<span id="threadCountBadge">0</span>)</strong>
-                <div style="display:flex; gap:6px;">
-                  <button type="button" id="btnRegisterOutboundEmail" class="btn btn-small btn-secondary" title="Registar envio de pedido de elementos/dados pela Secção">+ Registar Envio</button>
-                  <button type="button" id="btnOpenThreadModal" class="btn btn-small btn-ghost" title="Ver linha temporal completa">Ver Thread</button>
-                </div>
-              </div>
-              <ul id="threadPreviewList" class="evidence-list">
-                <li class="muted">Sem mensagens cronológicas registadas.</li>
-              </ul>
-            </div>
-
-            <div class="evidence-box">
-              <div class="evidence-header">
-                <strong>Anexos & Integridade (SHA-256)</strong>
-                <label class="btn btn-small btn-secondary file-label">
-                  + Anexo
-                  <input type="file" id="evidenceFileInput" multiple hidden />
-                </label>
-              </div>
-              <ul id="evidenceList" class="evidence-list">
-                <li class="muted">Nenhum anexo associado.</li>
-              </ul>
-            </div>
-
-            <div class="actions-row">
-              <button id="btnSaveLocal" type="button" class="btn btn-secondary">Guardar</button>
-              <button id="btnAnalyze" type="button" class="btn btn-primary">Analisar Triagem (IA)</button>
-              <button id="btnNextCase" type="button" class="btn btn-accent" title="Guarda o estado atual na pasta de rede e abre novo expediente">Concluir & Seguinte →</button>
-            </div>
-
-            <hr class="divider" />
-            <h3>Checklist de Dados Mínimos</h3>
-            <div id="checklistContainer" class="checklist-container"></div>
-          </div>
-        </section>
-
-        <!-- COLUNA 2: PARECER TÉCNICO & RAMO OPERACIONAL -->
-        <section id="col2" class="panel" aria-label="Parecer Técnico de Triagem">
-          <div class="panel-header">
-            <h2>2. Parecer Técnico & Decisão</h2>
-            <div class="panel-header-actions">
-              <span id="confidenceBadge" class="chip">Confiança: ---</span>
-              <button type="button" class="btn-collapse" data-target="col2" title="Recolher/Expandir painel">▾</button>
-            </div>
-          </div>
-
-          <div class="panel-body">
-            <div class="card-summary">
-              <div class="kv">
-                <span class="k">Classificação</span>
-                <strong id="outClassificacao">Aguarda análise</strong>
-              </div>
-              <div class="kv">
-                <span class="k">Natureza do Ilícito (Provisória)</span>
-                <strong id="outNatureza">---</strong>
-              </div>
-              <div class="kv">
-                <span class="k">Enquadramento Indiciário</span>
-                <span id="outEnquadramento">---</span>
-              </div>
-            </div>
-
-            <div class="block">
-              <h3>Síntese Factual</h3>
-              <p id="outSintese" class="prose-box muted">Sem parecer gerado.</p>
-            </div>
-
-            <div class="block">
-              <h3>Riscos Processuais e Prazos</h3>
-              <ul id="outRiscos" class="bullet-list">
-                <li class="muted">Nenhum risco assinalado.</li>
-              </ul>
-            </div>
-
-            <div class="block">
-              <h3>Estado / Ramo Operacional (Pasta de Rede)</h3>
-              <select id="ramoDecisaoSelect" class="full-select">
-                <option value="pedido_dados">1. Aguarda Resposta E-mail (01_Aguarda_Resposta_Email)</option>
-                <option value="elaborar_auto">2. Elaborado Auto de Notícia (02_Elaborado_Auto_Noticia)</option>
-                <option value="encaminhamento">3. Reencaminhado (03_Reencaminhado)</option>
-                <option value="arquivamento">4. Arquivado sem Procedimento (04_Arquivado_Sem_Procedimento)</option>
+            <div class="field">
+              <label for="status">Estado</label>
+              <select id="status" name="status">
+                <option value="PENDENTE">Pendente</option>
+                <option value="EM_ANALISE">Em Análise</option>
+                <option value="DESPACHO">Para Despacho</option>
+                <option value="CONCLUIDO">Concluído</option>
               </select>
             </div>
-
-            <div class="block">
-              <h3>Relatório Completo (Markdown)</h3>
-              <pre id="outFullMarkdown" class="markdown-preview">O relatório estruturado aparecerá aqui após execução.</pre>
-            </div>
-
-            <div class="block">
-              <h3>Registo de Auditoria Local (Sem PII)</h3>
-              <ul id="auditLogList" class="audit-list"></ul>
-            </div>
           </div>
-        </section>
 
-        <!-- COLUNA 3: EDITOR DE MINUTAS & GUARDRAILS -->
-        <section id="col3" class="panel" aria-label="Editor de Minutas e Guardrails">
-          <div class="panel-header">
-            <h2>3. Minutas & Guardrails</h2>
-            <div class="panel-header-actions">
-              <span id="guardrailStatusBadge" class="chip">Sem texto</span>
-              <button type="button" class="btn-collapse" data-target="col3" title="Recolher/Expandir painel">▾</button>
+          <div class="grid-2">
+            <div class="field">
+              <label for="assunto">Assunto <span class="req">*</span></label>
+              <input id="assunto" name="assunto" type="text" required placeholder="Assunto do expediente" />
+            </div>
+
+            <div class="field">
+              <label for="categoria">Enquadramento / Tipologia</label>
+              <select id="categoria" name="categoria">
+                <option value="INQUERITO_MP">Inquérito / Ministério Público</option>
+                <option value="CONTRAORDENACAO">Contraordenação / Trânsito</option>
+                <option value="INFORMACAO_SERVICO">Informação de Serviço</option>
+                <option value="PEDIDO_COLABORACAO">Pedido de Colaboração / Tribunal</option>
+                <option value="OUTRO">Outro Expediente</option>
+              </select>
             </div>
           </div>
 
-          <div class="panel-body">
-            <div id="draftsEditorContainer"></div>
-
-            <hr class="divider" />
-            <div id="caseClosureBox" class="closure-box" aria-label="Encerramento do Processo">
-              <div class="evidence-header">
-                <strong>Encerramento do Processo</strong>
-                <label class="btn btn-small btn-accent file-label">
-                  + Ficheiro Final
-                  <input type="file" id="closureFileInput" accept=".msg,.eml,.pdf,.docx,.doc,.txt" hidden />
-                </label>
-              </div>
-
-              <div class="grid-2" style="margin-top:8px;">
-                <label class="field">
-                  <span>Data e Hora de Encerramento</span>
-                  <input type="datetime-local" id="closureDateTimeInput" />
-                </label>
-                <label class="field">
-                  <span>Entidade / Destino (opcional)</span>
-                  <input type="text" id="closureTargetInput" placeholder="Ex.: MP Porto / DIAP / Arquivo" />
-                </label>
-              </div>
-
-              <div class="mp-drop-row">
-                <div id="closureFileStatus" class="muted" style="font-size:12px;">
-                  Arraste para aqui o ficheiro de encerramento (Ofício, Auto de Notícia ou E-mail enviado .msg/.eml/.pdf).
-                </div>
-                <button type="button" id="btnClearClosureFile" class="btn btn-ghost btn-small hidden">Remover</button>
-              </div>
+          <div class="grid-3">
+            <div class="field">
+              <label for="origem">Entidade / Remetente</label>
+              <input id="origem" name="origem" type="text" placeholder="Ex: DIAP Lisboa / Comando Territorial" />
+            </div>
+            <div class="field">
+              <label for="dataEntrada">Data de Entrada</label>
+              <input id="dataEntrada" name="dataEntrada" type="date" />
+            </div>
+            <div class="field">
+              <label for="prazo">Prazo Limite</label>
+              <input id="prazo" name="prazo" type="date" />
             </div>
           </div>
-        </section>
-      </main>
 
-      <!-- VISTA 2: SEPARADOR DE CONFIGURAÇÕES & ADMINISTRAÇÃO -->
-      <section id="settingsView" class="settings-view hidden" aria-label="Configurações e Administração">
-        <div class="settings-topbar">
-          <div>
-            <h2>Configurações & Administração do Sistema</h2>
-            <p class="muted">Gestão da pasta partilhada de rede, API Gemini, perfis de utilizadores da Secção e manutenção da base de dados.</p>
+          <div class="field">
+            <div class="field-header-row">
+              <label for="conteudo">Conteúdo / Extrato Documental</label>
+              <div class="inline-actions">
+                <button type="button" id="btnMaskPii" class="btn btn-xs btn-warning" title="Mascarar NIF, CC, IBAN, Telefones e Emails">
+                  🛡️ Mascarar PII
+                </button>
+                <button type="button" id="btnUnmaskPii" class="btn btn-xs btn-secondary" title="Reverter texto original antes do mascaramento">
+                  ↩️ Restaurar Original
+                </button>
+              </div>
+            </div>
+            <textarea id="conteudo" name="conteudo" rows="8" placeholder="Texto extraído do .eml/.txt/.pdf ou notas de triagem..."></textarea>
           </div>
-          <button type="button" id="btnBackToCockpit" class="btn btn-primary">← Voltar ao Cockpit</button>
-        </div>
 
-        <div class="settings-grid">
-          <!-- CARTÃO 1: LOCALIZAÇÃO DA PASTA DE TRABALHO (REDE) -->
-          <article class="panel">
-            <div class="panel-header">
-              <h2>1. Localização da Pasta de Trabalho (Rede)</h2>
-              <span id="settingsNetStatusChip" class="chip chip-warn">Não ligada</span>
-            </div>
-            <div class="panel-body">
-              <p class="settings-desc">
-                Selecione a pasta partilhada na rede onde ficarão guardados os expedientes agrupados nas subpastas de estado (<code>01_Aguarda_Resposta_Email</code>, <code>02_Elaborado_Auto_Noticia</code>, <code>03_Reencaminhado</code>, <code>04_Arquivado_Sem_Procedimento</code>).
-              </p>
-              <div class="card-summary">
-                <div class="kv">
-                  <span class="k">Pasta Atualmente Associada</span>
-                  <strong id="settingsFolderName">Nenhuma pasta selecionada</strong>
-                </div>
-                <div class="kv">
-                  <span class="k">Estado de Permissão (Leitura/Escrita)</span>
-                  <span id="settingsFolderPerm">Sem permissão ativa</span>
-                </div>
-              </div>
-              <div class="actions-row wrap-row">
-                <button type="button" id="btnSettingsPickFolder" class="btn btn-primary">Selecionar Pasta de Rede</button>
-                <button type="button" id="btnSettingsReauthFolder" class="btn btn-secondary">Reativar Permissão</button>
-                <button type="button" id="btnSettingsDisconnectFolder" class="btn btn-ghost">Desligar Pasta</button>
-              </div>
-            </div>
-          </article>
+          <div class="field">
+            <label for="analiseJuridica">Análise Jurídico-Operacional &amp; Despacho Proposto</label>
+            <textarea id="analiseJuridica" name="analiseJuridica" rows="5" placeholder="Fundamentação legal, diligências propostas e encaminhamento..."></textarea>
+          </div>
 
-          <!-- CARTÃO 2: CHAVE & MODELOS API GEMINI -->
-          <article class="panel">
-            <div class="panel-header">
-              <h2>2. Chave & Modelos API (Gemini)</h2>
-              <span id="settingsApiChip" class="chip">Sem chave</span>
-            </div>
-            <div class="panel-body">
-              <label class="field">
-                <span>Chave API Google Gemini</span>
-                <input type="password" id="apiKeyInput" placeholder="AIzaSy..." autocomplete="off" />
+          <!-- Attachments -->
+          <div class="attachments-box">
+            <div class="attachments-header">
+              <strong>Anexos Associados (<span id="attCount">0</span>)</strong>
+              <label class="btn btn-xs btn-secondary file-label">
+                + Anexar Ficheiro
+                <input id="inputAttachment" type="file" multiple hidden />
               </label>
-
-              <label class="user-filter-toggle dark-text" style="margin-bottom: 10px;">
-                <input type="checkbox" id="chkRememberApiKey" />
-                <span>Guardar chave localmente neste posto (localStorage)</span>
-              </label>
-
-              <div class="grid-2" style="align-items: end;">
-                <label class="field">
-                  <span>Modelo Gemini Ativo</span>
-                  <select id="modelSelect">
-                    <option value="gemini-2.5-pro">gemini-2.5-pro</option>
-                    <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
-                    <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview</option>
-                    <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-                  </select>
-                </label>
-                <div class="field">
-                  <button id="btnListModels" type="button" class="btn btn-secondary">Consultar Modelos API</button>
-                </div>
-              </div>
-
-              <div class="actions-row">
-                <button id="btnSaveApiSettings" type="button" class="btn btn-primary">Guardar Configuração API</button>
-                <button id="btnClearKey" type="button" class="btn btn-ghost">Limpar Chave</button>
-              </div>
             </div>
-          </article>
+            <ul id="attachmentList" class="attachment-list"></ul>
+          </div>
 
-          <!-- CARTÃO 3: UTILIZADORES & ISOLAMENTO DE REGISTOS -->
-          <article class="panel">
-            <div class="panel-header">
-              <h2>3. Utilizadores da Secção</h2>
-              <span id="settingsUsersCountChip" class="chip">1 utilizador</span>
-            </div>
-            <div class="panel-body">
-              <p class="settings-desc">
-                Cada utilizador trabalha os seus próprios expedientes. Quando o filtro <strong>"Mostrar apenas os meus registos"</strong> está ativo, a árvore mostra apenas os processos atribuídos ao utilizador selecionado (ou sem dono atribuído).
-              </p>
-
-              <div class="grid-2" style="align-items: end;">
-                <label class="field">
-                  <span>Novo Utilizador (Posto / Nome / NIM)</span>
-                  <input type="text" id="newUserNameInput" placeholder="Ex.: Cabo Silva / Guard. Costa" />
-                </label>
-                <div class="field">
-                  <button type="button" id="btnAddUser" class="btn btn-accent">+ Adicionar Utilizador</button>
-                </div>
-              </div>
-
-              <label class="user-filter-toggle dark-text" style="margin-bottom: 10px;">
-                <input type="checkbox" id="chkSettingsOnlyMyRecords" />
-                <span>Isolar vista da árvore por utilizador ativo (cada utilizador vê apenas os seus registos)</span>
-              </label>
-
-              <div class="users-list-box">
-                <strong>Utilizadores Registados:</strong>
-                <ul id="settingsUsersList" class="users-list"></ul>
-              </div>
-            </div>
-          </article>
-
-          <!-- CARTÃO 4: ADMINISTRAÇÃO & REPOSIÇÃO DA BASE DE DADOS -->
-          <article class="panel panel-danger-zone">
-            <div class="panel-header">
-              <h2>4. Administração & Reposição da Base</h2>
-              <span class="chip chip-err">Zona Crítica</span>
-            </div>
-            <div class="panel-body">
-              <p class="settings-desc">
-                Efetue cópias de segurança completas da base local antes de atualizações ou limpezas, e restaure a partir de um ficheiro de salvaguarda.
-              </p>
-
-              <div class="reset-option-card">
-                <div>
-                  <strong>Exportar Cópia de Segurança Completa (.crivo-backup.json)</strong>
-                  <p class="muted" style="margin: 3px 0 0 0; font-size: 12px;">
-                    Guarda todos os expedientes, pareceres, minutas, checklists, histórico e anexos armazenados (≤ 5 MB) num único ficheiro fora do browser.
-                  </p>
-                  <label class="user-filter-toggle dark-text" style="margin-top: 6px;">
-                    <input type="checkbox" id="chkBackupIncludeBlobs" checked />
-                    <span>Incluir ficheiros anexos armazenados na cópia de segurança</span>
-                  </label>
-                </div>
-                <button type="button" id="btnExportFullBackup" class="btn btn-primary">Efetuar Cópia</button>
-              </div>
-
-              <div class="reset-option-card">
-                <div>
-                  <strong>Recuperar Cópia de Segurança</strong>
-                  <p class="muted" style="margin: 3px 0 0 0; font-size: 12px;">
-                    Importa um ficheiro <code>.crivo-backup.json</code> (atualiza registos mais recentes sem apagar os restantes, ou substitui a base local se optar por repor antes).
-                  </p>
-                </div>
-                <label class="btn btn-accent file-label">
-                  Recuperar Cópia
-                  <input type="file" id="fileRestoreFullBackup" accept=".json,.crivo-backup.json" hidden />
-                </label>
-              </div>
-
-              <div class="reset-option-card">
-                <div>
-                  <strong>Repor Base Local (Este Posto)</strong>
-                  <p class="muted" style="margin: 3px 0 0 0; font-size: 12px;">
-                    Apaga todos os expedientes, checklists, pareceres, minutas e logs guardados no navegador deste posto, mantendo a ligação à pasta de rede e os utilizadores.
-                  </p>
-                </div>
-                <button type="button" id="btnResetLocalDb" class="btn btn-secondary">Limpar Cache Local</button>
-              </div>
-
-              <div class="reset-option-card danger">
-                <div>
-                  <strong>Repor Base no Estado Original (Completo)</strong>
-                  <p class="muted" style="margin: 3px 0 0 0; font-size: 12px;">
-                    Repõe a base local no estado inicial de fábrica (zero registos) e, se a pasta de rede estiver ligada, remove também os ficheiros <code>.secpol.json</code> de teste das 4 subpastas e reinicia o <code>indice_expedientes.json</code>.
-                  </p>
-                </div>
-                <button type="button" id="btnFactoryResetAll" class="btn btn-danger">Repor Estado Original</button>
-              </div>
-            </div>
-          </article>
-        </div>
+          <div class="form-actions">
+            <button type="button" id="btnDeleteCase" class="btn btn-danger">Eliminar</button>
+            <div class="spacer"></div>
+            <button type="submit" id="btnSaveCase" class="btn btn-primary">Guardar Registo</button>
+          </div>
+        </form>
       </section>
-    </div>
+
+      <!-- Right Pane: Templates & Audit -->
+      <aside class="pane pane-right">
+        <div class="pane-header">
+          <h2>Minutas &amp; Triagem</h2>
+        </div>
+
+        <div class="field">
+          <label for="templateSelect">Minuta Normalizada</label>
+          <select id="templateSelect">
+            <option value="ENCAMINHAMENTO_NIC">Encaminhamento para NIC / Investigação</option>
+            <option value="RESPOSTA_MP">Ofício de Resposta ao Ministério Público</option>
+            <option value="DEVOLUCAO_COMPETENCIA">Devolução por Incompetência Territorial</option>
+            <option value="ARQUIVAMENTO_LIMINAR">Proposta de Arquivamento / Conhecimento</option>
+          </select>
+        </div>
+
+        <div class="template-actions">
+          <button type="button" id="btnGenerateDraft" class="btn btn-secondary btn-full">
+            Gerar Minuta Preenchida
+          </button>
+          <button type="button" id="btnCopyDraft" class="btn btn-primary btn-full">
+            Copiar para Área de Transferência
+          </button>
+        </div>
+
+        <div class="field">
+          <label for="draftPreview">Pré-visualização da Minuta</label>
+          <textarea id="draftPreview" rows="12" placeholder="Selecione uma minuta e clique em 'Gerar Minuta Preenchida'..."></textarea>
+        </div>
+
+        <div class="audit-box">
+          <h3>Registo de Auditoria Local</h3>
+          <ul id="auditLog" class="audit-list"></ul>
+        </div>
+      </aside>
+    </main>
   </div>
 
-  <!-- BOTÃO FLUTUANTE DE AÇÃO RÁPIDA -->
-  <button id="btnFabAnalyze" type="button" class="fab" title="Executar análise de triagem (IA)">IA</button>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-    <!-- MODAL DE SUGESTÃO DE ARQUIVAMENTO (DESISTÊNCIA DETETADA) -->
-  <dialog id="archiveSuggestionModal" class="modal">
-    <div class="modal-content">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-        <h3 style="margin:0;">Sugestão: Arquivar sem Procedimento</h3>
-        <span id="archSugConfidenceChip" class="chip chip-warn">Confiança: ---</span>
-      </div>
-      <p id="archSugMetaLine" style="margin:8px 0 4px 0; font-size:12px; color:var(--muted);"></p>
-      <p id="archSugMotivo" style="margin:6px 0 10px 0;"></p>
-      <pre id="archSugExcerto" class="diff-box" style="max-height:160px; overflow:auto;"></pre>
-      <label class="field" style="margin-top:10px;">
-        <span>Nota / Justificação do Operador (registada em auditoria)</span>
-        <textarea id="archSugJustificacao" rows="2" placeholder="Ex.: Desistência expressa manifestada por e-mail; sem indícios de crime público que exijam prosseguimento oficioso."></textarea>
-      </label>
-      <div class="modal-actions" style="flex-wrap:wrap;">
-        <button id="btnArchSugTimeline" type="button" class="btn btn-ghost">Ver Cronologia</button>
-        <button id="btnArchSugIgnore" type="button" class="btn btn-secondary">Ignorar Sugestão</button>
-        <button id="btnArchSugKeep" type="button" class="btn btn-secondary">Manter em Análise</button>
-        <button id="btnArchSugConfirm" type="button" class="btn btn-primary">Arquivar sem Procedimento</button>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- MODAL DE CRONOLOGIA COMPLETA DA THREAD -->
-  <dialog id="threadTimelineModal" class="modal">
-    <div class="modal-content">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <h3 style="margin:0;">Cronologia Completa de Mensagens</h3>
-        <button id="btnCloseThreadModal" type="button" class="btn btn-ghost btn-small">Fechar</button>
-      </div>
-      <p class="muted" style="font-size:12px; margin:6px 0 10px 0;">
-        Mensagens ordenadas estritamente pela data/hora real de envio ou receção.
-      </p>
-      <div id="threadFullList" style="max-height:360px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;"></div>
-    </div>
-  </dialog>
-
-  <!-- MODAL DE DIFF NA IMPORTAÇÃO -->
-  <dialog id="diffModal" class="modal">
-    <div class="modal-content">
-      <h3>Conflito Detetado na Importação (.secpol.json)</h3>
-      <p>Já existe um expediente local com a mesma referência SIOP-D. Reveja as diferenças antes de aplicar:</p>
-      <pre id="diffDetails" class="diff-box"></pre>
-      <div class="modal-actions">
-        <button id="btnCancelImport" type="button" class="btn btn-secondary">Cancelar</button>
-        <button id="btnConfirmMerge" type="button" class="btn btn-primary">Importar e Atualizar Registo Local</button>
-      </div>
-    </div>
-  </dialog>
-
-  <script type="module" src="./src/app.js"></script>
+  <script type="module" src="js/app.js"></script>
 </body>
 </html>
