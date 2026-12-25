@@ -8,7 +8,7 @@ Atua como especialista em Direito Penal e Processual Penal Português e como mil
 Analisar cada mensagem entrada na Secção Policial da GNR e produzir a triagem jurídico-operacional e as minutas aplicáveis ao fluxo:
 1. Avaliar suscetibilidade de notícia de crime / queixa-crime (Código Penal, CPP, Lei do Cibercrime, RGCO e legislação especial aplicável).
 2. Determinar natureza do procedimento (público, semipúblico, particular), legitimidade, tempestividade indiciária e competência territorial/material (incluindo eventuais conflitos com PSP, PJ ou outras entidades).
-3. Verificar suficiência identificativa e probatória. Se \`fase_triagem\` for \`pos_complemento\`, avaliar os novos dados em conjunto com os anteriores sem repetir pedidos já satisfeitos.
+3. Verificar suficiência identificativa e probatória (incluindo o teor textual extraído de anexos PDF quando disponível). Se \`fase_triagem\` for \`pos_complemento\`, avaliar os novos dados em conjunto com os anteriores sem repetir pedidos já satisfeitos.
 4. Decidir o ramo operacional e emitir apenas a(s) minuta(s) correspondente(s).
 
 # Regras de Análise Jurídico-Operacional
@@ -66,25 +66,59 @@ De seguida, apresenta o relatório textual estruturado nas 4 secções obrigató
 `;
 
 export function buildUserPrompt(context) {
-  const nup = context.nup_registo?.trim() || "[inserir NUP/registo da Secção]";
-  const ref = context.ref_siop_d?.trim() || "[inserir Ref. SIOP-D]";
+  const nupProcesso = context.nup_processo?.trim() || "[não indicado]";
+  const nup = context.nup_registo?.trim() || "[inserir Nº FileDoc]";
+  const ref = context.ref_siop_d?.trim() || "[inserir Assunto]";
   const dataRec = context.data_rececao?.trim() || "[inserir data de receção]";
   const prazo = context.prazo_dias_uteis ? `${context.prazo_dias_uteis} dias úteis` : "[prazo_dias_uteis]";
   const assinatura = context.assinatura_seccao?.trim() || "[não fornecida - não inventar]";
-  const anexos = (context.anexos_meta || []).length
-    ? context.anexos_meta.map((a) => `- ${a.nome} (SHA-256: ${a.sha256})`).join("\n")
+  const anexosList = context.anexos_meta || [];
+  const anexos = anexosList.length
+    ? anexosList
+        .map((a) => {
+          const pdfTag = a.pdf_is_image_only
+            ? " [PDF APENAS IMAGEM / SEM TEXTO SELECIONÁVEL]"
+            : a.pdf_has_text
+              ? " [PDF COM TEXTO EXTRAÍDO]"
+              : "";
+          return `- ${a.nome} (SHA-256: ${a.sha256})${pdfTag}`;
+        })
+        .join("\n")
     : "Nenhum anexo digital associado.";
 
+  const pdfSections = anexosList
+    .filter((a) => a.pdf_has_text && a.pdf_anonymized_text)
+    .map(
+      (a) =>
+        `### Anexo PDF (Texto Anonimizado): ${a.nome}\n${a.pdf_anonymized_text}`
+    );
+
+  const pdfImageWarnings = anexosList
+    .filter((a) => a.pdf_is_image_only)
+    .map(
+      (a) =>
+        `- AVISO: O anexo "${a.nome}" é um PDF composto apenas por imagem/digitalização sem texto selecionável; o seu conteúdo visual não pôde ser lido automaticamente.`
+    );
+
+  const pdfBlock =
+    pdfSections.length || pdfImageWarnings.length
+      ? `\n\n# Teor Extraído de Anexos PDF (Contexto Anonimizado RGPD)\n${[
+          ...pdfImageWarnings,
+          ...pdfSections
+        ].join("\n\n")}`
+      : "";
+
   return `# Parâmetros de Contexto (Input Estruturado)
-- ref_siop_d: ${ref}
+- nup_processo: ${nupProcesso}
+- nup_filedoc: ${nup}
+- assunto: ${ref}
 - data_rececao: ${dataRec}
-- nup_registo: ${nup}
 - fase_triagem: ${context.fase_triagem || "inicial"}
 - prazo_dias_uteis: ${prazo}
 - assinatura_seccao: ${assinatura} (se vazia ou omitida, não inserir qualquer assinatura institucional)
 
 # Anexos Registados
-${anexos}
+${anexos}${pdfBlock}
 
 # Conteúdo da Mensagem / Expediente
 ${context.texto_expediente || ""}`;

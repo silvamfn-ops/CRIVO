@@ -39,6 +39,7 @@ import { analyzeExpediente, listAvailableModels } from "./ai/gemini-client.js";
 import { getDefaultChecklist, renderChecklist } from "./ui/checklist.js";
 import { DraftsEditor } from "./ui/drafts-editor.js";
 import { parseDroppedMessageFile } from "./utils/email-parser.js";
+import { extractPdfTextOffline } from "./utils/pdf-extractor.js";
 import { sortCronologiaMensagens, hasPedidoDadosEnviado, avaliarSugestaoArquivamento } from "./utils/sugestao-arquivamento.js";
 
 const MAX_INLINE_ATTACHMENT_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -693,12 +694,17 @@ function renderEvidences() {
   evidenceList.innerHTML = currentEvidences
     .map((ev) => {
       const sizeKb = ev.tamanho_bytes ? ` (${Math.max(1, Math.round(ev.tamanho_bytes / 1024))} KB)` : "";
+      const pdfBadge = ev.pdf_is_image_only
+        ? ` <span class="chip chip-warn" style="font-size:10px; padding:1px 6px;" title="PDF sem camada de texto selecionável (requer OCR ou transcrição manual)">PDF Imagem (sem texto)</span>`
+        : ev.pdf_has_text
+          ? ` <span class="chip chip-ok" style="font-size:10px; padding:1px 6px;" title="Texto extraído offline e anonimizado para triagem IA">PDF Texto OK</span>`
+          : "";
       const openBtn = ev.has_blob || ev.network_subpath
         ? `<button type="button" class="link-btn btn-open-ev" data-ev-id="${ev.id}" style="margin-left:8px;">Abrir</button>`
         : `<span class="muted" style="margin-left:6px; font-size:11px;">(só hash &gt;5MB)</span>`;
       const removeBtn = `<button type="button" class="link-btn btn-del-ev" data-ev-id="${ev.id}" style="margin-left:6px; color:#b91c1c;">Remover</button>`;
       const removeReanalyzeBtn = `<button type="button" class="link-btn btn-del-reanalyze-ev" data-ev-id="${ev.id}" style="margin-left:6px;">Remover e Reanalisar</button>`;
-      return `<li><strong>${ev.nome}</strong>${sizeKb} — SHA-256: <code>${(ev.sha256 || "").slice(0, 16)}…</code>${openBtn}${removeBtn}${removeReanalyzeBtn}</li>`;
+      return `<li><strong>${ev.nome}</strong>${sizeKb}${pdfBadge} — SHA-256: <code>${(ev.sha256 || "").slice(0, 16)}…</code>${openBtn}${removeBtn}${removeReanalyzeBtn}</li>`;
     })
     .join("");
 
@@ -1677,31 +1683,67 @@ dataEnvioEmailInput.addEventListener("change", () => recalculateDeadlineIfNeeded
 dataLimiteInput.addEventListener("change", () => syncTopbarKpis());
 
 document.getElementById("evidenceFileInput").addEventListener("change", async (e) => {
+  const pdfWarnings = [];
+  let extractedPdfCount = 0;
+
   for (const file of e.target.files) {
     const buffer = await file.arrayBuffer();
     const sha256 = await sha256HexFromBuffer(buffer);
     const id = `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const canStoreBlob = file.size <= MAX_INLINE_ATTACHMENT_BYTES;
+
+    let pdfMeta = {
+      pdf_has_text: false,
+      pdf_is_image_only: false,
+      pdf_anonymized_text: "",
+      pdf_page_count: 0
+    };
+
+    const isPdfFile = (file.type || "").toLowerCase() === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    if (isPdfFile) {
+      const pdfRes = await extractPdfTextOffline(buffer, file.name);
+      if (pdfRes.isPdf) {
+        pdfMeta = {
+          pdf_has_text: pdfRes.hasText,
+          pdf_is_image_only: pdfRes.isImageOnly,
+          pdf_anonymized_text: pdfRes.anonymizedText || "",
+          pdf_page_count: pdfRes.pageCountEstimate || 1
+        };
+        if (pdfRes.warning) {
+          pdfWarnings.push(pdfRes.warning);
+        } else if (pdfRes.hasText) {
+          extractedPdfCount++;
+        }
+      }
+    }
+
     if (canStoreBlob) {
       await putRecord("evidencias_blobs", {
         id,
         expediente_id: currentCaseId,
         nome: file.name,
-        mime: file.type || "application/octet-stream",
+        mime: file.type || (isPdfFile ? "application/pdf" : "application/octet-stream"),
         data_base64: arrayBufferToBase64(buffer)
       });
     }
     currentEvidences.push({
       id,
       nome: file.name,
-      mime: file.type || "application/octet-stream",
+      mime: file.type || (isPdfFile ? "application/pdf" : "application/octet-stream"),
       tamanho_bytes: file.size,
       sha256,
-      has_blob: canStoreBlob
+      has_blob: canStoreBlob,
+      ...pdfMeta
     });
   }
   renderEvidences();
   e.target.value = "";
+
+  if (pdfWarnings.length > 0) {
+    showBanner(pdfWarnings[0], true);
+  } else if (extractedPdfCount > 0) {
+    showBanner(`Texto extraído offline e anonimizado de ${extractedPdfCount} anexo(s) PDF para triagem IA.`);
+  }
 });
 
 document.getElementById("btnSaveLocal").addEventListener("click", async () => {
@@ -1757,6 +1799,37 @@ document.getElementById("btnAnalyze").addEventListener("click", async () => {
   }
   try {
     const context = await saveCurrentCase("TRIAGEM_IA", false);
+    // Garantir extração offline de anexos PDF já existentes (ex.: reabertos da rede/cache)
+    const pdfRuntimeWarnings = [];
+    for (const ev of currentEvidences) {
+      const isPdf = (ev.mime || "").toLowerCase() === "application/pdf" || (ev.nome || "").toLowerCase().endsWith(".pdf");
+      if (isPdf && !ev.pdf_has_text && !ev.pdf_is_image_only && ev.has_blob) {
+        try {
+          const blobRec = await getRecord("evidencias_blobs", ev.id);
+          if (blobRec?.data_base64) {
+            const bin = atob(blobRec.data_base64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const pdfRes = await extractPdfTextOffline(bytes.buffer, ev.nome);
+            if (pdfRes.isPdf) {
+              ev.pdf_has_text = pdfRes.hasText;
+              ev.pdf_is_image_only = pdfRes.isImageOnly;
+              ev.pdf_anonymized_text = pdfRes.anonymizedText || "";
+              ev.pdf_page_count = pdfRes.pageCountEstimate || 1;
+            }
+          }
+        } catch {
+          // ignorar falha pontual de leitura de blob
+        }
+      }
+      if (ev.pdf_is_image_only) {
+        pdfRuntimeWarnings.push(ev.nome);
+      }
+    }
+    if (pdfRuntimeWarnings.length > 0) {
+      renderEvidences();
+      showBanner(`Aviso: PDF(s) apenas imagem sem texto selecionável (${pdfRuntimeWarnings.join(", ")}). A análise prossegue com os restantes dados.`, true);
+    }
     context.anexos_meta = currentEvidences;
 
     const userPrompt = buildUserPrompt(context);
@@ -1959,9 +2032,37 @@ async function ingestEmailFile(file) {
     dataRececaoInput.value = parsed.date;
   }
 
+  const autoExtractedFields = [];
+  if (parsed.extractedMeta?.nup && !nupProcessoInput.value.trim()) {
+    nupProcessoInput.value = parsed.extractedMeta.nup;
+    autoExtractedFields.push(`NUP: ${parsed.extractedMeta.nup}`);
+  }
+  if (parsed.extractedMeta?.fileDoc && !nupInput.value.trim()) {
+    nupInput.value = parsed.extractedMeta.fileDoc;
+    autoExtractedFields.push(`FileDoc: ${parsed.extractedMeta.fileDoc}`);
+  }
   if (!refSiopInput.value.trim()) {
-    const baseName = file.name.replace(/\.[^.]+$/, "");
-    if (baseName) refSiopInput.value = baseName.slice(0, 48);
+    if (parsed.extractedMeta?.assunto) {
+      refSiopInput.value = parsed.extractedMeta.assunto;
+      autoExtractedFields.push("Assunto");
+    } else {
+      const baseName = file.name.replace(/\.[^.]+$/, "");
+      if (baseName) refSiopInput.value = baseName.slice(0, 48);
+    }
+  }
+
+  let autoCheckedCount = 0;
+  if (parsed.checklistDetections && Array.isArray(currentChecklist)) {
+    for (const item of currentChecklist) {
+      if (parsed.checklistDetections[item.categoria] && !item.presente) {
+        item.presente = true;
+        autoCheckedCount++;
+      }
+    }
+    if (autoCheckedCount > 0) {
+      refreshChecklist();
+      syncTopbarKpis();
+    }
   }
 
   const alreadyExists = currentEvidences.some((ev) => ev.sha256 === parsed.sha256);
@@ -2006,10 +2107,15 @@ async function ingestEmailFile(file) {
     }
   }
 
+  const extrasSummary = [];
+  if (autoExtractedFields.length) extrasSummary.push(`Extraído: ${autoExtractedFields.join(", ")}`);
+  if (autoCheckedCount > 0) extrasSummary.push(`Checklist: +${autoCheckedCount} pré-selecionado(s)`);
+  const suffixInfo = extrasSummary.length ? ` [${extrasSummary.join(" | ")}]` : "";
+
   if (parsed.warning) {
-    showBanner(`${parsed.format}: ${parsed.warning}`, true);
+    showBanner(`${parsed.format}: ${parsed.warning}${suffixInfo}`, true);
   } else if (parsed.text) {
-    showBanner(`E-mail carregado (${parsed.format}): ${parsed.name}`);
+    showBanner(`E-mail carregado (${parsed.format}): ${parsed.name}${suffixInfo}`);
     checkAndPromptArchiveSuggestion();
   } else {
     showBanner(`Ficheiro ${parsed.name} anexado com SHA-256, mas sem texto legível automático. Cole o conteúdo manualmente.`, true);
@@ -2335,6 +2441,51 @@ document.getElementById("btnArchSugTimeline")?.addEventListener("click", () => {
 document.getElementById("btnArchSugIgnore")?.addEventListener("click", () => handleArchiveSuggestionDecision("ignorar_sugestao"));
 document.getElementById("btnArchSugKeep")?.addEventListener("click", () => handleArchiveSuggestionDecision("manter_em_analise"));
 document.getElementById("btnArchSugConfirm")?.addEventListener("click", () => handleArchiveSuggestionDecision("arquivar_sem_procedimento"));
+
+
+// Atalhos de Teclado Operacionais no Cockpit (Fase 4)
+document.addEventListener("keydown", (e) => {
+  const key = (e.key || "").toLowerCase();
+  const isMod = e.ctrlKey || e.metaKey;
+
+  // Ctrl+S / Cmd+S -> Guardar expediente
+  if (isMod && !e.altKey && key === "s") {
+    e.preventDefault();
+    if (!cockpitView.classList.contains("hidden")) {
+      document.getElementById("btnSaveLocal")?.click();
+    }
+    return;
+  }
+
+  // Ctrl+Enter / Cmd+Enter -> Analisar Triagem (IA)
+  if (isMod && !e.altKey && (key === "enter" || e.code === "Enter" || e.code === "NumpadEnter")) {
+    e.preventDefault();
+    if (!cockpitView.classList.contains("hidden")) {
+      const btnAnalyze = document.getElementById("btnAnalyze");
+      if (btnAnalyze && !btnAnalyze.disabled) {
+        btnAnalyze.click();
+      }
+    }
+    return;
+  }
+
+  // Alt+1 / Alt+2 / Alt+3 -> Foco rápido nas colunas do Cockpit
+  if (e.altKey && !isMod && !e.shiftKey && ["1", "2", "3"].includes(key)) {
+    e.preventDefault();
+    const targetCol = `col${key}`;
+    const alreadyFocused = !cockpitView.classList.contains("hidden") && document.body.classList.contains(`focus-${targetCol}`);
+    const nextFocus = alreadyFocused ? "all" : targetCol;
+    switchMainView("cockpit", nextFocus);
+    const panelEl = document.getElementById(targetCol);
+    if (panelEl) {
+      panelEl.classList.remove("is-collapsed");
+      const collapseBtn = panelEl.querySelector(".btn-collapse");
+      if (collapseBtn) collapseBtn.textContent = "▾";
+      const firstFocusable = panelEl.querySelector("input:not([type=hidden]):not([readonly]), textarea, select, button");
+      if (firstFocusable) firstFocusable.focus({ preventScroll: true });
+    }
+  }
+});
 
 // Inicialização
 window.addEventListener("online", updateNetworkStatus);

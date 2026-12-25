@@ -18,6 +18,30 @@ function decodeBase64Utf8(b64) {
   }
 }
 
+function decodeMimeEncodedWords(str) {
+  if (!str) return "";
+  return str.replace(/=\?([^?]+)\?([BQ])\?([^?]+)\?=/gi, (_, charset, encoding, data) => {
+    try {
+      const enc = encoding.toUpperCase();
+      if (enc === "B") {
+        const bin = atob(data.replace(/\s+/g, ""));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new TextDecoder(charset || "utf-8", { fatal: false }).decode(bytes);
+      }
+      if (enc === "Q") {
+        const qp = data.replace(/_/g, " ").replace(/=([0-9A-Fa-f]{2})/g, (__, h) =>
+          String.fromCharCode(parseInt(h, 16))
+        );
+        return qp;
+      }
+    } catch {
+      // fallback
+    }
+    return data;
+  });
+}
+
 function stripHtml(html) {
   const doc = new DOMParser().parseFromString(html, "text/html");
   doc.querySelectorAll("style, script").forEach((el) => el.remove());
@@ -30,7 +54,8 @@ function stripHtml(html) {
 function extractHeader(headersText, name) {
   const re = new RegExp(`^${name}:\\s*([^\\r\\n]*(?:\\r?\\n[ \\t]+[^\\r\\n]*)*)`, "im");
   const m = headersText.match(re);
-  return m ? m[1].replace(/\r?\n[ \t]+/g, " ").trim() : "";
+  if (!m) return "";
+  return decodeMimeEncodedWords(m[1].replace(/\r?\n[ \t]+/g, " ").trim());
 }
 
 function parseEmlText(text) {
@@ -100,11 +125,8 @@ function isLikelyHeaderOrMachineNoise(line) {
   const s = line.trim();
   if (!s) return true;
   if (NOISE_LINE_RE.test(s)) return true;
-  // Linhas sem espaços muito longas (hashes, tokens base64, IDs internos)
   if (!s.includes(" ") && s.length > 28) return true;
-  // Pares chave=valor técnicos típicos de cabeçalhos SMTP/SPF/DKIM
   if (/^[a-z0-9_-]+=[^\s]{6,}/i.test(s) && (s.includes(";") || s.includes("="))) return true;
-  // Demasiados caracteres de controlo/pontuação técnica
   const letters = (s.match(/[A-Za-zÀ-ÿ]/g) || []).length;
   if (letters < s.length * 0.45) return true;
   return false;
@@ -120,22 +142,19 @@ function cleanMsgBlock(rawBlock) {
   return lines.join("\n");
 }
 
-function extractReadableStringsFromMsg(buffer) {
+function extractMsgMetadataAndBody(buffer) {
   const bytes = new Uint8Array(buffer);
-
-  // 1. Extrair blocos UTF-16LE (onde o Outlook guarda Assunto, Remetente e Corpo PR_BODY_W)
   const utf16 = new TextDecoder("utf-16le", { fatal: false }).decode(bytes);
-  const utf16Chunks = utf16.match(/[\u0020-\u007E\u00C0-\u024F\r\n\t]{16,}/g) || [];
+  const utf16Chunks = utf16.match(/[\u0020-\u007E\u00C0-\u024F\r\n\t]{8,}/g) || [];
 
   const cleanedChunks = [];
   for (const chunk of utf16Chunks) {
     const cleaned = cleanMsgBlock(chunk);
-    if (cleaned.length >= 15) {
+    if (cleaned.length >= 6) {
       cleanedChunks.push(cleaned);
     }
   }
 
-  // Ordenar privilegiando blocos com frases longas (corpo da mensagem) e remover duplicados
   const unique = [];
   const seen = new Set();
   for (const block of cleanedChunks) {
@@ -146,8 +165,22 @@ function extractReadableStringsFromMsg(buffer) {
     }
   }
 
-  // Separar linhas curtas (assunto/remetente) de parágrafos longos (corpo)
-  const headersOrShort = unique.filter((b) => b.length < 140 && b.includes(" "));
+  // Tentar identificar Assunto e Remetente nos blocos curtos UTF-16LE do Outlook
+  let detectedSubject = "";
+  let detectedFrom = "";
+  for (const b of unique) {
+    if (!detectedSubject && /^Assunto\s*:/i.test(b)) {
+      detectedSubject = b.replace(/^Assunto\s*:/i, "").trim();
+    } else if (!detectedFrom && /^De\s*:/i.test(b)) {
+      detectedFrom = b.replace(/^De\s*:/i, "").trim();
+    } else if (!detectedFrom && /@/.test(b) && b.length < 100 && !b.includes("\n")) {
+      detectedFrom = b.trim();
+    } else if (!detectedSubject && b.length >= 8 && b.length < 140 && !b.includes("\n") && !/@/.test(b) && !/^IPM\./i.test(b)) {
+      detectedSubject = b.trim();
+    }
+  }
+
+  const headersOrShort = unique.filter((b) => b.length >= 15 && b.length < 140 && b.includes(" "));
   const bodyBlocks = unique.filter((b) => b.length >= 140);
 
   const combined = [...headersOrShort.slice(0, 6), ...bodyBlocks]
@@ -156,15 +189,21 @@ function extractReadableStringsFromMsg(buffer) {
     .trim();
 
   if (combined.length >= 40) {
-    return combined.slice(0, 14000);
+    return {
+      text: combined.slice(0, 14000),
+      subject: detectedSubject,
+      from: detectedFrom
+    };
   }
 
-  // 2. Fallback Latin-1 / UTF-8 caso o .msg tenha corpo em ANSI/HTML comprimido
+  // Fallback Latin-1 / HTML
   const latin = new TextDecoder("latin1", { fatal: false }).decode(bytes);
   const htmlMatch = latin.match(/<html[\s\S]*?<\/html>/i);
   if (htmlMatch) {
     const stripped = stripHtml(htmlMatch[0]);
-    if (stripped.length >= 30) return stripped.slice(0, 14000);
+    if (stripped.length >= 30) {
+      return { text: stripped.slice(0, 14000), subject: detectedSubject, from: detectedFrom };
+    }
   }
 
   const asciiChunks = latin.match(/[ -~\xC0-\xFF\r\n]{20,}/g) || [];
@@ -172,7 +211,111 @@ function extractReadableStringsFromMsg(buffer) {
     .map(cleanMsgBlock)
     .filter((s) => s.length >= 20 && s.includes(" "));
 
-  return Array.from(new Set(fallbackCleaned)).join("\n\n").slice(0, 10000).trim();
+  return {
+    text: Array.from(new Set(fallbackCleaned)).join("\n\n").slice(0, 10000).trim(),
+    subject: detectedSubject,
+    from: detectedFrom
+  };
+}
+
+/**
+ * Extrai automaticamente NUP, N.º FileDoc e Assunto a partir do cabeçalho/corpo e nome do ficheiro.
+ */
+export function extractStructuredMetadataFromEmail({ subject = "", text = "", fileName = "" } = {}) {
+  const combinedSource = `${subject}\n${text}\n${fileName}`;
+
+  // 1. NUP (Padrão judicial/policial português: ex. 198/26.0T9LSB, 1234/25.8PBLSB, ou precedido de "NUP")
+  let nup = "";
+  const explicitNupMatch = combinedSource.match(/\bNUP\s*[:º°.-]?\s*(\d{1,6}\/\d{2}\.\d[A-Z0-9]{2,8})\b/i);
+  if (explicitNupMatch) {
+    nup = explicitNupMatch[1].toUpperCase();
+  } else {
+    const patternNupMatch = combinedSource.match(/\b(\d{1,6}\/\d{2}\.\d[A-Z]{2}[A-Z0-9]{2,6})\b/i);
+    if (patternNupMatch) {
+      nup = patternNupMatch[1].toUpperCase();
+    }
+  }
+
+  // 2. N.º FileDoc (ex.: FileDoc: 2026/12345, Nº FileDoc 123456, FileDoc n.º 2026-00451, Registo FileDoc: ...)
+  let fileDoc = "";
+  const fileDocPatterns = [
+    /\b(?:N\.?[º°o]\s*)?FileDoc\s*(?:n\.?[º°o])?\s*[:#.-]?\s*([A-Z0-9./-]{3,32})/i,
+    /\bRegisto\s+FileDoc\s*[:#.-]?\s*([A-Z0-9./-]{3,32})/i,
+    /\bFD[\s_-]?(\d{4}[/-]\d{2,10})\b/i
+  ];
+  for (const re of fileDocPatterns) {
+    const m = combinedSource.match(re);
+    if (m && m[1]) {
+      fileDoc = m[1].replace(/[.,;)]+$/, "").trim();
+      break;
+    }
+  }
+
+  // 3. Assunto limpo (sem prefixos Re:/Fw:/Fwd:/Enc: e sem códigos NUP/FileDoc redundantes no início)
+  let cleanSubject = String(subject || "").trim();
+  if (!cleanSubject) {
+    const subjLine = text.match(/^Assunto\s*:\s*(.+)$/im);
+    if (subjLine) cleanSubject = subjLine[1].trim();
+  }
+  if (!cleanSubject && fileName) {
+    cleanSubject = fileName.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim();
+  }
+  cleanSubject = cleanSubject
+    .replace(/^(?:(?:RE|FW|FWD|ENC|RES)\s*:\s*)+/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim()
+    .slice(0, 140);
+
+  return {
+    nup,
+    fileDoc,
+    assunto: cleanSubject
+  };
+}
+
+/**
+ * Avalia automaticamente os 6 critérios da Checklist de Dados Mínimos a partir do texto extraído do e-mail.
+ */
+export function detectChecklistItemsFromEmailText(text, meta = {}) {
+  const src = String(text || "");
+  const fullContext = `${meta.from || ""}\n${meta.subject || ""}\n${src}`;
+
+  // 1. Identificação do denunciante (Nome, CC/BI, NIF, morada, contacto, qualidade)
+  const hasEmailOrPhone = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i.test(fullContext) ||
+    /(?:\+351\s?)?\b(?:9[1236]\d|2\d{2})[\s.-]?\d{3}[\s.-]?\d{3}\b/.test(fullContext);
+  const hasIdDoc = /\b(?:CC|Cart[aã]o\s+de\s+Cidad[aã]o|BI|Bilhete\s+de\s+Identidade|Passaporte|NIF|NIPC)\s*[:º°.]?\s*[0-9A-Z]{7,12}\b/i.test(src);
+  const hasDenuncianteName = /\b(?:denunciante|queixoso|participante|ofendido|subscritor|nome\s+completo|eu,?\s+[A-ZÀ-Ÿ][a-zà-ÿ]+\s+[A-ZÀ-Ÿ][a-zà-ÿ]+)\b/i.test(src);
+  const hasMorada = /\b(?:residente\s+na|morada|Rua|Avenida|Av\.|Travessa|Largo|Praceta|\d{4}-\d{3})\b/i.test(src);
+  const identificacaoPresente = (hasIdDoc && (hasDenuncianteName || hasEmailOrPhone)) ||
+    (hasDenuncianteName && hasEmailOrPhone && hasMorada);
+
+  // 2. Cronologia e local (Data/hora e freguesia/concelho/local)
+  const hasDateRef = /\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}\s+de\s+(?:janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+\d{4})?|pelas\s+\d{1,2}[h:]\d{2})\b/i.test(src);
+  const hasLocationRef = /\b(?:freguesia|concelho|distrito|localidade|lugar\s+de|sito\s+(?:em|na|no)|via\s+p[uú]blica|estabelecimento|loja|resid[eê]ncia|Rua|Avenida|Estrada|IC\d+|A\d+|EN\d+)\b/i.test(src);
+  const cronologiaLocalPresente = hasDateRef && hasLocationRef;
+
+  // 3. Narrativa factual (Ação, meios, prejuízo/valor, descrição minimamente desenvolvida)
+  const hasActionVerbs = /\b(?:furt(?:ou|aram)|roub(?:ou|aram)|burl(?:ou|aram)|agred(?:iu|iram)|amea[cç](?:ou|aram)|danific(?:ou|aram)|apropri(?:ou|aram)|transfer(?:i|iu)|aced(?:eu|eram)|subtra(?:iu|íram)|injuri(?:ou|aram)|difam(?:ou|aram)|extorqu(?:iu|iram))\b/i.test(src);
+  const hasDamageOrMeans = /\b(?:preju[ií]zo|valor\s+de|montante|euros?|€|transfer[eê]ncia|MB\s*Way|cart[aã]o\s+banc[aá]rio|conta\s+banc[aá]ria|viol[eê]ncia|arrombamento|arma)\b/i.test(src);
+  const narrativaPresente = src.trim().length >= 140 && (hasActionVerbs || hasDamageOrMeans);
+
+  // 4. Suspeitos/Arguidos (Identificação, matrícula, IBAN, perfil/URL, telefone suspeito)
+  const suspeitosPresente = /\b(?:suspeito|arguido|autor(?:es)?|denunciado|indiv[ií]duo|matr[ií]cula|viatura|[A-Z]{2}-\d{2}-[A-Z]{2}|\d{2}-[A-Z]{2}-\d{2}|\d{2}-\d{2}-[A-Z]{2}|[A-Z]{2}-\d{2}-\d{2}|IBAN|PT50|perfil|https?:\/\/|instagram|facebook|whatsapp|olx|mbway)\b/i.test(src);
+
+  // 5. Meios de prova (Testemunhas, faturas, comprovativos, logs/cabeçalhos, vídeos, relatórios)
+  const provasPresente = /\b(?:testemunha|fatura|recibo|comprovativo|extrato|print|captura\s+de\s+ecr[aã]|imagem|v[ií]deo|cctv|videovigil[aâ]ncia|relat[oó]rio\s+m[eé]dico|auto\s+de|em\s+anexo|junto\s+se\s+envia|segue\s+em\s+anexo|logs?|cabe[cç]alhos)\b/i.test(src);
+
+  // 6. Vontade processual (Manifestação expressa de queixa / procedimento criminal)
+  const vontadePresente = /\b(?:desej(?:a|o)\s+procedimento\s+criminal|apresent(?:a|o)\s+queixa|formaliz(?:a|o)\s+queixa|queixa-crime|procedimento\s+criminal\s+contra|pretend(?:e|o)\s+que\s+seja\s+instaurado\s+procedimento)\b/i.test(src);
+
+  return {
+    "Identificação do denunciante": identificacaoPresente,
+    "Cronologia e local": cronologiaLocalPresente,
+    "Narrativa factual": narrativaPresente,
+    "Suspeitos/Arguidos": suspeitosPresente,
+    "Meios de prova": provasPresente,
+    "Vontade processual": vontadePresente
+  };
 }
 
 export async function parseDroppedMessageFile(file) {
@@ -205,7 +348,10 @@ export async function parseDroppedMessageFile(file) {
     }
   } else if (lower.endsWith(".msg")) {
     format = "MSG (Outlook)";
-    parsedText = extractReadableStringsFromMsg(buffer);
+    const msgInfo = extractMsgMetadataAndBody(buffer);
+    parsedText = msgInfo.text;
+    subject = msgInfo.subject || "";
+    from = msgInfo.from || "";
     warning = "Ficheiro .msg extraído com filtro anti-cabeçalhos; confirme o texto antes da triagem.";
   } else if (lower.endsWith(".html") || lower.endsWith(".htm")) {
     format = "HTML";
@@ -215,6 +361,21 @@ export async function parseDroppedMessageFile(file) {
     format = "TXT";
     parsedText = new TextDecoder("utf-8", { fatal: false }).decode(buffer).trim();
   }
+
+  const extractedMeta = extractStructuredMetadataFromEmail({
+    subject,
+    text: parsedText,
+    fileName: name
+  });
+
+  if (!subject && extractedMeta.assunto) {
+    subject = extractedMeta.assunto;
+  }
+
+  const checklistDetections = detectChecklistItemsFromEmailText(parsedText, {
+    subject,
+    from
+  });
 
   return {
     name,
@@ -226,6 +387,8 @@ export async function parseDroppedMessageFile(file) {
     timestampIso,
     subject,
     from,
-    warning
+    warning,
+    extractedMeta,
+    checklistDetections
   };
 }
