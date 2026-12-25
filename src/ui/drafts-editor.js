@@ -46,13 +46,15 @@ export class DraftsEditor {
     this.updateBadge(validation, currentText);
 
     this.container.innerHTML = `
-      <div class="tabs-bar">
-        ${TABS.map(
-          (t) => `
-          <button type="button" class="tab-btn ${t.key === this.activeTab ? "active" : ""}" data-tab="${t.key}">
-            ${t.label} ${this.drafts[t.key]?.trim() ? "•" : ""}
-          </button>`
-        ).join("")}
+      <div class="segmented-tabs" role="tablist" aria-label="Tipo de Minuta">
+        ${TABS.map((t) => {
+          const hasContent = Boolean(this.drafts[t.key]?.trim());
+          return `
+          <button type="button" role="tab" aria-selected="${t.key === this.activeTab}" class="seg-tab-btn ${t.key === this.activeTab ? "active" : ""}" data-tab="${t.key}">
+            <span>${t.label}</span>
+            ${hasContent ? '<span class="seg-dot" title="Minuta preenchida"></span>' : ""}
+          </button>`;
+        }).join("")}
       </div>
 
       <div id="guardrailAlerts" class="alerts-stack"></div>
@@ -60,7 +62,7 @@ export class DraftsEditor {
       <textarea id="draftTextarea" class="draft-textarea" rows="16" placeholder="Conteúdo da minuta selecionada..."></textarea>
 
       <div class="actions-row">
-        <button id="btnCopyDraft" type="button" class="btn btn-primary" ${!validation.valid || !currentText.trim() ? "disabled" : ""}>
+        <button id="btnCopyDraft" type="button" class="btn btn-primary btn-grow" ${!validation.valid || !currentText.trim() ? "disabled" : ""}>
           Copiar Minuta Validada
         </button>
         <button id="btnDownloadDraft" type="button" class="btn btn-secondary" ${!validation.valid || !currentText.trim() ? "disabled" : ""}>
@@ -74,7 +76,7 @@ export class DraftsEditor {
 
     this.renderAlerts(validation);
 
-    this.container.querySelectorAll(".tab-btn").forEach((btn) => {
+    this.container.querySelectorAll(".seg-tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         this.activeTab = btn.dataset.tab;
         this.render();

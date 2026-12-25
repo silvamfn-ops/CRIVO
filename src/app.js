@@ -540,8 +540,14 @@ function renderThreadUI() {
         .map((m) => {
           const dirLabel = m.direcao === "saida_seccao" ? "SAÍDA" : "ENTRADA";
           const dt = (m.timestampIso || "").replace("T", " ").slice(0, 16);
-          const snippet = (m.corpo || "").replace(/\s+/g, " ").slice(0, 72);
-          return `<li><strong>[${dirLabel}]</strong> <code>${dt}</code> — ${snippet}${snippet.length >= 72 ? "…" : ""}</li>`;
+          const rawBody = String(m.corpo || "").trim();
+          const isBinaryPdf = /^%PDF-\d\.\d/i.test(rawBody) || /[\x00-\x08\x0E-\x1F]/.test(rawBody.slice(0, 120));
+          const cleanText = isBinaryPdf
+            ? (m.assunto || m.origemImportacao || "Documento PDF anexo (conteúdo binário protegido)")
+            : rawBody.replace(/\s+/g, " ");
+          const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+          const snippet = esc(cleanText.slice(0, 72));
+          return `<li><strong>[${dirLabel}]</strong> <code>${esc(dt)}</code> — ${snippet}${cleanText.length > 72 ? "…" : ""}</li>`;
         })
         .join("");
     }
@@ -821,10 +827,10 @@ async function refreshCaseTree() {
   renderCaseTree(entries, { totalBeforeFilter, networkReadOk });
 }
 
-const WIN_FOLDER_CLOSED_SVG = `<svg class="win-folder-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="#eab308" d="M1.5 3A1.5 1.5 0 0 1 3 1.5h3.3l1.4 1.5H13A1.5 1.5 0 0 1 14.5 4.5v8A1.5 1.5 0 0 1 13 14H3a1.5 1.5 0 0 1-1.5-1.5V3z"/><path fill="#facc15" d="M1.5 5h13v7.5A1.5 1.5 0 0 1 13 14H3a1.5 1.5 0 0 1-1.5-1.5V5z"/></svg>`;
-const WIN_FOLDER_OPEN_SVG = `<svg class="win-folder-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="#ca8a04" d="M1.5 3A1.5 1.5 0 0 1 3 1.5h3.3l1.4 1.5H13A1.5 1.5 0 0 1 14.5 4.5v2H2.5l-1 6V3z"/><path fill="#facc15" d="M2.2 6h13.1l-1.4 7.2a1 1 0 0 1-1 .8H2.5a1 1 0 0 1-1-.8L2.2 6z"/></svg>`;
-const WIN_DOC_SVG = `<svg class="win-file-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="#e2e8f0" d="M3 1.5h6.5L13 5v9.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1z"/><path fill="#94a3b8" d="M9.5 1.5V5H13L9.5 1.5z"/><path fill="#475569" d="M4.5 7.5h6v1h-6zm0 2.5h6v1h-6zm0 2.5h4v1h-4z"/></svg>`;
-const WIN_ROOT_SVG = `<svg class="win-folder-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="3" width="13" height="10" rx="1.5" fill="#38bdf8"/><rect x="3" y="9.5" width="10" height="2" rx="0.5" fill="#0f172a"/><circle cx="11.5" cy="10.5" r="0.7" fill="#22c55e"/></svg>`;
+const WIN_FOLDER_CLOSED_SVG = `<svg class="win-folder-icon" viewBox="0 0 16 16" fill="none" stroke="#94a3b8" stroke-width="1.35" aria-hidden="true"><path d="M1.75 3.5A1.25 1.25 0 0 1 3 2.25h3.1l1.3 1.4H13A1.25 1.25 0 0 1 14.25 4.9v7.35A1.25 1.25 0 0 1 13 13.5H3a1.25 1.25 0 0 1-1.25-1.25V3.5Z"/></svg>`;
+const WIN_FOLDER_OPEN_SVG = `<svg class="win-folder-icon" viewBox="0 0 16 16" fill="none" stroke="#10b981" stroke-width="1.4" aria-hidden="true"><path d="M1.75 3.5A1.25 1.25 0 0 1 3 2.25h3.1l1.3 1.4H13A1.25 1.25 0 0 1 14.25 4.9v1.35H2.4l-.65 6V3.5Z"/><path d="M2.2 6.25h12.1l-1.15 6.3a1 1 0 0 1-.98.82H2.85a1 1 0 0 1-.98-.82l-.32-1.8"/></svg>`;
+const WIN_DOC_SVG = `<svg class="win-file-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><path d="M3.25 1.75h6l3.5 3.5v8.5a.75.75 0 0 1-.75.75h-8.75a.75.75 0 0 1-.75-.75v-11.25a.75.75 0 0 1 .75-.75Z"/><path d="M9.25 1.75v3.5h3.5"/><path d="M5.25 8h5.5M5.25 10.75h3.75"/></svg>`;
+const WIN_ROOT_SVG = `<svg class="win-folder-icon" viewBox="0 0 16 16" fill="none" stroke="#10b981" stroke-width="1.4" aria-hidden="true"><rect x="2" y="2.5" width="12" height="4.25" rx="1"/><rect x="2" y="9.25" width="12" height="4.25" rx="1"/><circle cx="11.5" cy="4.6" r="0.7" fill="#10b981"/><circle cx="11.5" cy="11.4" r="0.7" fill="#10b981"/></svg>`;
 
 function extractYearMonthParts(item) {
   const raw = (item.data_rececao || item.data_limite_resposta || item.updated_at || "").trim();
@@ -2006,11 +2012,6 @@ document.querySelectorAll(".nav-item").forEach((item) => {
     const focus = item.dataset.focus || "all";
     switchMainView(view, focus);
   });
-});
-
-document.getElementById("btnFabAnalyze")?.addEventListener("click", () => {
-  switchMainView("cockpit", "all");
-  document.getElementById("btnAnalyze")?.click();
 });
 
 // Arrastar e largar mensagem de e-mail

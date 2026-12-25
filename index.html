@@ -8,7 +8,10 @@
   <link rel="icon" href="./icons/favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
-  <meta name="theme-color" content="#0f3d2e" />
+  <meta name="theme-color" content="#0B1F17" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./src/ui/styles.css" />
 </head>
 <body>
@@ -28,7 +31,9 @@
       <div class="user-switcher-box">
         <div class="user-switcher-top">
           <span class="sidebar-label">Operador Ativo</span>
-          <button type="button" id="btnQuickSettingsUser" class="icon-btn-xs" title="Gerir utilizadores nas Configurações">⚙</button>
+          <button type="button" id="btnQuickSettingsUser" class="icon-btn-xs" title="Gerir utilizadores nas Configurações">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="2.3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg>
+          </button>
         </div>
         <select id="activeUserSelect" class="sidebar-select" title="Selecionar utilizador ativo"></select>
         <label class="user-filter-toggle">
@@ -44,23 +49,26 @@
         </button>
         <button type="button" class="nav-item" data-view="cockpit" data-focus="col1" title="Focar Coluna 1 (Alt+1)">
           <span class="nav-dot"></span>
-          <span>1. Entrada & Checklist</span>
+          <span>1. Entrada &amp; Checklist</span>
+          <kbd class="kbd-dark">Alt+1</kbd>
         </button>
         <button type="button" class="nav-item" data-view="cockpit" data-focus="col2" title="Focar Coluna 2 (Alt+2)">
           <span class="nav-dot"></span>
           <span>2. Parecer Técnico</span>
+          <kbd class="kbd-dark">Alt+2</kbd>
         </button>
         <button type="button" class="nav-item" data-view="cockpit" data-focus="col3" title="Focar Coluna 3 (Alt+3)">
           <span class="nav-dot"></span>
-          <span>3. Minutas & Guardrails</span>
+          <span>3. Minutas &amp; Guardrails</span>
+          <kbd class="kbd-dark">Alt+3</kbd>
         </button>
         <button type="button" class="nav-item nav-item-settings" data-view="settings">
           <span class="nav-dot"></span>
-          <span>⚙ Configurações & Admin</span>
+          <span>Configurações &amp; Admin</span>
         </button>
       </nav>
 
-      <!-- ÁRVORE DE EXPEDIENTES (ESTILO EXPLORADOR WINDOWS) -->
+      <!-- ÁRVORE DE EXPEDIENTES (EXPLORADOR SIOP-D) -->
       <div class="sidebar-section tree-section">
         <div class="tree-header-row">
           <span class="sidebar-label">Explorador SIOP-D</span>
@@ -73,12 +81,12 @@
         <div id="networkFolderStatus" class="net-folder-pill warn">Rede: Não ligada (Local)</div>
 
         <div class="win-tree-search-wrap">
-          <input id="treeSearchInput" type="search" class="win-tree-search" placeholder="Filtrar NUP, FileDoc, Assunto ou data..." aria-label="Filtrar expedientes na árvore" />
+          <input id="treeSearchInput" type="search" class="win-tree-search" placeholder="Filtrar NUP, FileDoc, Assunto..." aria-label="Filtrar expedientes na árvore" />
         </div>
 
         <div id="caseTreeContainer" class="case-tree win-tree" role="tree" aria-label="Expedientes agrupados por pasta"></div>
 
-        <div class="sidebar-actions">
+        <div class="sidebar-tree-footer-btns">
           <button id="btnNewCase" type="button" class="btn btn-accent btn-block">+ Novo Expediente</button>
           <button id="btnLoadFixture" type="button" class="btn btn-dark-outline btn-block">Caso Exemplo</button>
         </div>
@@ -89,7 +97,7 @@
           <span id="deviceBadge" class="meta-pill">Posto: ---</span>
           <span id="networkBadge" class="meta-pill ok">Online</span>
         </div>
-        <div class="sidebar-actions">
+        <div class="sidebar-footer-btns">
           <button id="btnShareDir" type="button" class="btn btn-dark-outline btn-small" title="Ligar pasta partilhada SMB da Secção">Pasta Rede</button>
           <button id="btnLayoutMode" type="button" class="btn btn-dark-outline btn-small" title="Alternar disposição das colunas">Vista: Auto</button>
         </div>
@@ -115,20 +123,21 @@
               <strong id="kpiConfidence">---</strong>
             </div>
             <div class="kpi-card">
-              <span class="kpi-label">Prazo Resposta</span>
+              <span class="kpi-label">Prazo</span>
               <strong id="kpiDeadline">---</strong>
             </div>
           </div>
         </div>
 
         <div class="topbar-right">
-          <button id="btnInstallApp" type="button" class="btn btn-secondary btn-small hidden" title="Instalar CRIVO como aplicação no PC">Instalar App</button>
-          <button id="btnToggleFullscreen" type="button" class="btn btn-secondary btn-small" title="Alternar ecrã inteiro (F11)">Ecrã Inteiro</button>
-          <span id="topbarApiStatus" class="chip" title="Estado da Chave API Gemini">API: Não configurada</span>
-          <span id="topbarModelBadge" class="chip" title="Modelo Gemini selecionado">gemini-2.5-pro</span>
-          <button id="btnOpenSettingsTop" type="button" class="btn btn-ghost" title="Abrir separador Configurações & Admin">⚙ Configurações</button>
-          <button id="btnExportPackage" type="button" class="btn btn-secondary">Exportar .secpol</button>
-          <label class="btn btn-secondary file-label">
+          <span id="topbarApiStatus" class="chip" title="Estado da Chave API Gemini">API: Sem chave</span>
+          <span id="topbarModelBadge" class="chip chip-mono" title="Modelo Gemini selecionado">gemini-2.5-pro</span>
+          <div class="topbar-divider"></div>
+          <button id="btnInstallApp" type="button" class="btn btn-ghost btn-topbar hidden" title="Instalar CRIVO como aplicação no PC">Instalar</button>
+          <button id="btnToggleFullscreen" type="button" class="btn btn-ghost btn-topbar" title="Alternar ecrã inteiro (F11)">Ecrã Inteiro</button>
+          <button id="btnOpenSettingsTop" type="button" class="btn btn-ghost btn-topbar" title="Abrir separador Configurações & Admin">Configurações</button>
+          <button id="btnExportPackage" type="button" class="btn btn-secondary btn-topbar">Exportar .secpol</button>
+          <label class="btn btn-secondary btn-topbar file-label">
             Importar
             <input type="file" id="fileImportPackage" accept=".json,.secpol.json" hidden />
           </label>
@@ -142,27 +151,32 @@
         <!-- COLUNA 1: FONTE SIOP-D & CHECKLIST -->
         <section id="col1" class="panel" aria-label="Fonte SIOP-D e Dados Mínimos">
           <div class="panel-header">
-            <h2>1. Entrada SIOP-D & Evidências</h2>
+            <div class="panel-title-wrap">
+              <span class="panel-step">01</span>
+              <h2>Entrada SIOP-D &amp; Evidências</h2>
+            </div>
             <div class="panel-header-actions">
+              <kbd class="kbd-light">Alt+1</kbd>
               <button type="button" class="btn-collapse" data-target="col1" title="Recolher/Expandir painel">▾</button>
             </div>
           </div>
 
           <div class="panel-body">
-            <div class="grid-3">
+            <div class="grid-2-id">
               <label class="field">
                 <span>NUP</span>
                 <input type="text" id="nupProcessoInput" placeholder="Ex.: 198/26.0T9LSB" />
               </label>
               <label class="field">
-                <span>Nº FileDoc *</span>
+                <span>Nº FileDoc <em class="req-star">*</em></span>
                 <input type="text" id="nupInput" required placeholder="[inserir Nº FileDoc]" />
               </label>
-              <label class="field">
-                <span>Assunto</span>
-                <input type="text" id="refSiopInput" placeholder="Ex.: Património, relações financeiras..." />
-              </label>
             </div>
+
+            <label class="field">
+              <span>Assunto</span>
+              <input type="text" id="refSiopInput" placeholder="Ex.: Património, relações financeiras, maus-tratos..." />
+            </label>
 
             <div class="grid-3">
               <label class="field">
@@ -177,7 +191,7 @@
                 </select>
               </label>
               <label class="field">
-                <span>Prazo (dias úteis)</span>
+                <span>Prazo (d.u.)</span>
                 <input type="number" id="prazoDiasInput" value="10" min="1" max="60" />
               </label>
             </div>
@@ -200,24 +214,24 @@
               </label>
               <label class="field">
                 <span>Assinatura da Secção (opcional)</span>
-                <input type="text" id="assinaturaInput" placeholder="Opcional (não inventar se omitida)" />
+                <input type="text" id="assinaturaInput" placeholder="Opcional (não inventar)" />
               </label>
             </div>
 
             <div class="field dropzone-wrap" id="emailDropZone">
               <label for="emailBodyInput"><span>Conteúdo da Mensagem / Expediente</span></label>
-              <textarea id="emailBodyInput" rows="8" placeholder="Cole aqui o texto integral da participação ou arraste um e-mail (.eml, .msg, .txt, .html)..."></textarea>
+              <textarea id="emailBodyInput" rows="7" placeholder="Cole aqui o texto integral da participação ou arraste um e-mail (.eml, .msg, .txt, .html)..."></textarea>
               <div class="dropzone-hint">
-                <span>Arraste um ficheiro de e-mail para aqui (regista também o SHA-256 nos anexos).</span>
+                <span>Arraste ficheiro de e-mail para aqui (regista SHA-256).</span>
                 <button type="button" id="btnPickEmailFile" class="link-btn">Selecionar ficheiro</button>
                 <input type="file" id="emailFilePicker" accept=".eml,.msg,.txt,.html,.htm" hidden />
               </div>
             </div>
 
-                        <div class="evidence-box" id="threadTimelineBox">
+            <div class="evidence-box" id="threadTimelineBox">
               <div class="evidence-header">
                 <strong>Cronologia de Mensagens (<span id="threadCountBadge">0</span>)</strong>
-                <div style="display:flex; gap:6px;">
+                <div class="inline-btn-group">
                   <button type="button" id="btnRegisterOutboundEmail" class="btn btn-small btn-secondary" title="Registar envio de pedido de elementos/dados pela Secção">+ Registar Envio</button>
                   <button type="button" id="btnOpenThreadModal" class="btn btn-small btn-ghost" title="Ver linha temporal completa">Ver Thread</button>
                 </div>
@@ -229,7 +243,7 @@
 
             <div class="evidence-box">
               <div class="evidence-header">
-                <strong>Anexos & Integridade (SHA-256)</strong>
+                <strong>Anexos &amp; Integridade (SHA-256)</strong>
                 <label class="btn btn-small btn-secondary file-label">
                   + Anexo
                   <input type="file" id="evidenceFileInput" multiple hidden />
@@ -240,14 +254,20 @@
               </ul>
             </div>
 
-            <div class="actions-row">
-              <button id="btnSaveLocal" type="button" class="btn btn-secondary" title="Guardar expediente (Ctrl+S)">Guardar</button>
-              <button id="btnAnalyze" type="button" class="btn btn-primary" title="Executar Triagem IA (Ctrl+Enter)">Analisar Triagem (IA)</button>
-              <button id="btnNextCase" type="button" class="btn btn-accent" title="Guarda o estado atual na pasta de rede e abre novo expediente">Concluir & Seguinte →</button>
+            <div class="actions-row primary-action-bar">
+              <button id="btnSaveLocal" type="button" class="btn btn-secondary" title="Guardar expediente (Ctrl+S)">
+                Guardar <kbd class="kbd-light">Ctrl+S</kbd>
+              </button>
+              <button id="btnAnalyze" type="button" class="btn btn-primary btn-grow" title="Executar Triagem IA (Ctrl+Enter)">
+                Analisar Triagem (IA) <kbd class="kbd-primary">Ctrl+↵</kbd>
+              </button>
+              <button id="btnNextCase" type="button" class="btn btn-accent" title="Guarda o estado atual na pasta de rede e abre novo expediente">
+                Concluir →
+              </button>
             </div>
 
             <hr class="divider" />
-            <h3>Checklist de Dados Mínimos</h3>
+            <h3 class="section-subtitle">Checklist de Dados Mínimos</h3>
             <div id="checklistContainer" class="checklist-container"></div>
           </div>
         </section>
@@ -255,9 +275,13 @@
         <!-- COLUNA 2: PARECER TÉCNICO & RAMO OPERACIONAL -->
         <section id="col2" class="panel" aria-label="Parecer Técnico de Triagem">
           <div class="panel-header">
-            <h2>2. Parecer Técnico & Decisão</h2>
+            <div class="panel-title-wrap">
+              <span class="panel-step">02</span>
+              <h2>Parecer Técnico &amp; Decisão</h2>
+            </div>
             <div class="panel-header-actions">
               <span id="confidenceBadge" class="chip">Confiança: ---</span>
+              <kbd class="kbd-light">Alt+2</kbd>
               <button type="button" class="btn-collapse" data-target="col2" title="Recolher/Expandir painel">▾</button>
             </div>
           </div>
@@ -315,9 +339,13 @@
         <!-- COLUNA 3: EDITOR DE MINUTAS & GUARDRAILS -->
         <section id="col3" class="panel" aria-label="Editor de Minutas e Guardrails">
           <div class="panel-header">
-            <h2>3. Minutas & Guardrails</h2>
+            <div class="panel-title-wrap">
+              <span class="panel-step">03</span>
+              <h2>Minutas &amp; Guardrails</h2>
+            </div>
             <div class="panel-header-actions">
               <span id="guardrailStatusBadge" class="chip">Sem texto</span>
+              <kbd class="kbd-light">Alt+3</kbd>
               <button type="button" class="btn-collapse" data-target="col3" title="Recolher/Expandir painel">▾</button>
             </div>
           </div>
@@ -361,7 +389,7 @@
       <section id="settingsView" class="settings-view hidden" aria-label="Configurações e Administração">
         <div class="settings-topbar">
           <div>
-            <h2>Configurações & Administração do Sistema</h2>
+            <h2>Configurações &amp; Administração do Sistema</h2>
             <p class="muted">Gestão da pasta partilhada de rede, API Gemini, perfis de utilizadores da Secção e manutenção da base de dados.</p>
           </div>
           <button type="button" id="btnBackToCockpit" class="btn btn-primary">← Voltar ao Cockpit</button>
@@ -399,7 +427,7 @@
           <!-- CARTÃO 2: CHAVE & MODELOS API GEMINI -->
           <article class="panel">
             <div class="panel-header">
-              <h2>2. Chave & Modelos API (Gemini)</h2>
+              <h2>2. Chave &amp; Modelos API (Gemini)</h2>
               <span id="settingsApiChip" class="chip">Sem chave</span>
             </div>
             <div class="panel-body">
@@ -471,7 +499,7 @@
           <!-- CARTÃO 4: ADMINISTRAÇÃO & REPOSIÇÃO DA BASE DE DADOS -->
           <article class="panel panel-danger-zone">
             <div class="panel-header">
-              <h2>4. Administração & Reposição da Base</h2>
+              <h2>4. Administração &amp; Reposição da Base</h2>
               <span class="chip chip-err">Zona Crítica</span>
             </div>
             <div class="panel-body">
@@ -532,10 +560,7 @@
     </div>
   </div>
 
-  <!-- BOTÃO FLUTUANTE DE AÇÃO RÁPIDA -->
-  <button id="btnFabAnalyze" type="button" class="fab" title="Executar análise de triagem (IA)">IA</button>
-
-    <!-- MODAL DE SUGESTÃO DE ARQUIVAMENTO (DESISTÊNCIA DETETADA) -->
+  <!-- MODAL DE SUGESTÃO DE ARQUIVAMENTO (DESISTÊNCIA DETETADA) -->
   <dialog id="archiveSuggestionModal" class="modal">
     <div class="modal-content">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">

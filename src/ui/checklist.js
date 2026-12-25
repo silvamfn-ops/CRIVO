@@ -27,7 +27,10 @@ export function renderChecklist(container, items, onToggle) {
     const textWrap = document.createElement("div");
     textWrap.className = "check-text";
     textWrap.innerHTML = `
-      <strong>${escapeHtml(item.categoria)} ${item.critico ? '<span class="tag-crit">Crítico</span>' : ""}</strong>
+      <div class="check-title-row">
+        <strong>${escapeHtml(item.categoria)}</strong>
+        ${item.critico ? '<span class="tag-crit">Crítico</span>' : ""}
+      </div>
       <small>${escapeHtml(item.detalhe || "")}</small>
     `;
 
