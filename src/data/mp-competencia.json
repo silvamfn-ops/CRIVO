@@ -1,0 +1,766 @@
+{
+  "versao": "2026.1",
+  "fonte": "LOSJ (Lei n.º 62/2013) e ROFTJ (DL n.º 49/2014)",
+  "servicos": {
+    "DIAP_ACORES_PONTA_DELGADA": {
+      "comarca": "Comarca dos Açores",
+      "designacao": "DIAP da Comarca dos Açores - Sede (Ponta Delgada)",
+      "morada": "Praça Gonçalo Velho Cabral, Palácio da Justiça, 9500-063 Ponta Delgada"
+    },
+    "DIAP_ACORES_ANGRA": {
+      "comarca": "Comarca dos Açores",
+      "designacao": "DIAP da Comarca dos Açores - Secção de Angra do Heroísmo",
+      "morada": "Rua do Palácio, Palácio da Justiça, 9700-143 Angra do Heroísmo"
+    },
+    "DIAP_ACORES_HORTA": {
+      "comarca": "Comarca dos Açores",
+      "designacao": "DIAP da Comarca dos Açores - Secção da Horta",
+      "morada": "Largo Duque d'Ávila e Bolama, Palácio da Justiça, 9900-141 Horta"
+    },
+    "DIAP_AVEIRO": {
+      "comarca": "Comarca de Aveiro",
+      "designacao": "DIAP da Comarca de Aveiro - Sede (Aveiro)",
+      "morada": "Praça Marquês de Pombal, Palácio da Justiça, 3814-504 Aveiro"
+    },
+    "DIAP_AVEIRO_SMFEIRA": {
+      "comarca": "Comarca de Aveiro",
+      "designacao": "DIAP da Comarca de Aveiro - Secção de Santa Maria da Feira",
+      "morada": "Rua Dr. Elísio de Castro, Palácio da Justiça, 4520-213 Santa Maria da Feira"
+    },
+    "DIAP_AVEIRO_AGUEDA": {
+      "comarca": "Comarca de Aveiro",
+      "designacao": "DIAP da Comarca de Aveiro - Secção de Águeda",
+      "morada": "Largo Dr. António Breda, Palácio da Justiça, 3750-106 Águeda"
+    },
+    "DIAP_BEJA": {
+      "comarca": "Comarca de Beja",
+      "designacao": "DIAP da Comarca de Beja - Sede (Beja)",
+      "morada": "Largo de São João, Palácio da Justiça, 7800-405 Beja"
+    },
+    "DIAP_BEJA_ODEMIRA": {
+      "comarca": "Comarca de Beja",
+      "designacao": "DIAP da Comarca de Beja - Secção de Odemira",
+      "morada": "Av. 25 de Abril, Palácio da Justiça, 7630-131 Odemira"
+    },
+    "DIAP_BRAGA": {
+      "comarca": "Comarca de Braga",
+      "designacao": "DIAP da Comarca de Braga - Sede (Braga)",
+      "morada": "Praça da Justiça, Palácio da Justiça, 4719-002 Braga"
+    },
+    "DIAP_BRAGA_GUIMARAES": {
+      "comarca": "Comarca de Braga",
+      "designacao": "DIAP da Comarca de Braga - Secção de Guimarães",
+      "morada": "Praça do Município, Palácio da Justiça, 4800-432 Guimarães"
+    },
+    "DIAP_BRAGA_FAMALICAO": {
+      "comarca": "Comarca de Braga",
+      "designacao": "DIAP da Comarca de Braga - Secção de Vila Nova de Famalicão",
+      "morada": "Av. 25 de Abril, Palácio da Justiça, 4760-101 Vila Nova de Famalicão"
+    },
+    "DIAP_BRAGA_BARCELOS": {
+      "comarca": "Comarca de Braga",
+      "designacao": "DIAP da Comarca de Braga - Secção de Barcelos",
+      "morada": "Av. Dr. Sidónio Pais, Palácio da Justiça, 4750-333 Barcelos"
+    },
+    "DIAP_BRAGANCA": {
+      "comarca": "Comarca de Bragança",
+      "designacao": "DIAP da Comarca de Bragança - Sede (Bragança)",
+      "morada": "Av. João da Cruz, Palácio da Justiça, 5300-178 Bragança"
+    },
+    "DIAP_BRAGANCA_MIRANDELA": {
+      "comarca": "Comarca de Bragança",
+      "designacao": "DIAP da Comarca de Bragança - Secção de Mirandela",
+      "morada": "Rua da República, Palácio da Justiça, 5370-347 Mirandela"
+    },
+    "DIAP_CASTELO_BRANCO": {
+      "comarca": "Comarca de Castelo Branco",
+      "designacao": "DIAP da Comarca de Castelo Branco - Sede (Castelo Branco)",
+      "morada": "Alameda da Liberdade, Palácio da Justiça, 6000-074 Castelo Branco"
+    },
+    "DIAP_CASTELO_BRANCO_COVILHA": {
+      "comarca": "Comarca de Castelo Branco",
+      "designacao": "DIAP da Comarca de Castelo Branco - Secção da Covilhã",
+      "morada": "Praça do Município, Palácio da Justiça, 6200-151 Covilhã"
+    },
+    "DIAP_COIMBRA": {
+      "comarca": "Comarca de Coimbra",
+      "designacao": "DIAP da Comarca de Coimbra - Sede (Coimbra)",
+      "morada": "Rua da Sofia, Palácio da Justiça, 3004-501 Coimbra"
+    },
+    "DIAP_COIMBRA_FIGUEIRA": {
+      "comarca": "Comarca de Coimbra",
+      "designacao": "DIAP da Comarca de Coimbra - Secção da Figueira da Foz",
+      "morada": "Av. Saraiva de Carvalho, Palácio da Justiça, 3080-055 Figueira da Foz"
+    },
+    "DIAP_EVORA": {
+      "comarca": "Comarca de Évora",
+      "designacao": "DIAP da Comarca de Évora - Sede (Évora)",
+      "morada": "Largo Luís de Camões, Palácio da Justiça, 7000-512 Évora"
+    },
+    "DIAP_EVORA_MONTEMOR": {
+      "comarca": "Comarca de Évora",
+      "designacao": "DIAP da Comarca de Évora - Secção de Montemor-o-Novo",
+      "morada": "Av. Gago Coutinho, Palácio da Justiça, 7050-103 Montemor-o-Novo"
+    },
+    "DIAP_FARO": {
+      "comarca": "Comarca de Faro",
+      "designacao": "DIAP da Comarca de Faro - Sede (Faro)",
+      "morada": "Av. 5 de Outubro, Palácio da Justiça, 8000-077 Faro"
+    },
+    "DIAP_FARO_PORTIMAO": {
+      "comarca": "Comarca de Faro",
+      "designacao": "DIAP da Comarca de Faro - Secção de Portimão",
+      "morada": "Av. 25 de Abril, Palácio da Justiça, 8500-511 Portimão"
+    },
+    "DIAP_FARO_LOULE": {
+      "comarca": "Comarca de Faro",
+      "designacao": "DIAP da Comarca de Faro - Secção de Loulé",
+      "morada": "Av. José da Costa Mealha, Palácio da Justiça, 8100-500 Loulé"
+    },
+    "DIAP_FARO_ALBUFEIRA": {
+      "comarca": "Comarca de Faro",
+      "designacao": "DIAP da Comarca de Faro - Secção de Albufeira",
+      "morada": "Rua Samora Barros, Palácio da Justiça, 8200-178 Albufeira"
+    },
+    "DIAP_FARO_OLHAO": {
+      "comarca": "Comarca de Faro",
+      "designacao": "DIAP da Comarca de Faro - Secção de Olhão",
+      "morada": "Av. da República, Palácio da Justiça, 8700-310 Olhão"
+    },
+    "DIAP_GUARDA": {
+      "comarca": "Comarca da Guarda",
+      "designacao": "DIAP da Comarca da Guarda - Sede (Guarda)",
+      "morada": "Rua Batalha Reis, Palácio da Justiça, 6300-668 Guarda"
+    },
+    "DIAP_GUARDA_SEIA": {
+      "comarca": "Comarca da Guarda",
+      "designacao": "DIAP da Comarca da Guarda - Secção de Seia",
+      "morada": "Av. 1.º de Maio, Palácio da Justiça, 6270-479 Seia"
+    },
+    "DIAP_LEIRIA": {
+      "comarca": "Comarca de Leiria",
+      "designacao": "DIAP da Comarca de Leiria - Sede (Leiria)",
+      "morada": "Rua Dr. José Jardim, Palácio da Justiça, 2410-118 Leiria"
+    },
+    "DIAP_LEIRIA_CALDAS": {
+      "comarca": "Comarca de Leiria",
+      "designacao": "DIAP da Comarca de Leiria - Secção das Caldas da Rainha",
+      "morada": "Rua Dr. Leão Azedo, Palácio da Justiça, 2500-183 Caldas da Rainha"
+    },
+    "DIAP_LEIRIA_POMBAL": {
+      "comarca": "Comarca de Leiria",
+      "designacao": "DIAP da Comarca de Leiria - Secção de Pombal",
+      "morada": "Largo do Cardal, Palácio da Justiça, 3100-440 Pombal"
+    },
+    "DIAP_LEIRIA_ALCOBACA": {
+      "comarca": "Comarca de Leiria",
+      "designacao": "DIAP da Comarca de Leiria - Secção de Alcobaça",
+      "morada": "Praça João de Deus Ramos, Palácio da Justiça, 2460-055 Alcobaça"
+    },
+    "DIAP_LISBOA": {
+      "comarca": "Comarca de Lisboa",
+      "designacao": "DIAP da Comarca de Lisboa - Sede (Campus de Justiça)",
+      "morada": "Av. D. João II, n.º 1.08.01, Edifício B, Parque das Nações, 1990-097 Lisboa"
+    },
+    "DIAP_LISBOA_ALMADA": {
+      "comarca": "Comarca de Lisboa",
+      "designacao": "DIAP da Comarca de Lisboa - Secção de Almada",
+      "morada": "Rua Dom Sancho I, Palácio da Justiça, 2800-071 Almada"
+    },
+    "DIAP_LISBOA_BARREIRO": {
+      "comarca": "Comarca de Lisboa",
+      "designacao": "DIAP da Comarca de Lisboa - Secção do Barreiro",
+      "morada": "Av. Alfredo da Silva, Palácio da Justiça, 2830-302 Barreiro"
+    },
+    "DIAP_LISBOA_SEIXAL": {
+      "comarca": "Comarca de Lisboa",
+      "designacao": "DIAP da Comarca de Lisboa - Secção do Seixal",
+      "morada": "Rua Fernando Pessoa, Torre da Marinha, 2840-416 Seixal"
+    },
+    "DIAP_LISBOA_MONTIJO": {
+      "comarca": "Comarca de Lisboa",
+      "designacao": "DIAP da Comarca de Lisboa - Secção do Montijo",
+      "morada": "Rua Joaquim de Almeida, Palácio da Justiça, 2870-341 Montijo"
+    },
+    "DIAP_LISBOA_NORTE_LOURES": {
+      "comarca": "Comarca de Lisboa Norte",
+      "designacao": "DIAP da Comarca de Lisboa Norte - Sede (Loures)",
+      "morada": "Rua Professor Dr. Egas Moniz, Palácio da Justiça, 2670-476 Loures"
+    },
+    "DIAP_LISBOA_NORTE_VFXIRA": {
+      "comarca": "Comarca de Lisboa Norte",
+      "designacao": "DIAP da Comarca de Lisboa Norte - Secção de Vila Franca de Xira",
+      "morada": "Praça Afonso de Albuquerque, Palácio da Justiça, 2600-093 Vila Franca de Xira"
+    },
+    "DIAP_LISBOA_NORTE_TORRES_VEDRAS": {
+      "comarca": "Comarca de Lisboa Norte",
+      "designacao": "DIAP da Comarca de Lisboa Norte - Secção de Torres Vedras",
+      "morada": "Av. Tenente Valadim, Palácio da Justiça, 2560-275 Torres Vedras"
+    },
+    "DIAP_LISBOA_NORTE_ALENQUER": {
+      "comarca": "Comarca de Lisboa Norte",
+      "designacao": "DIAP da Comarca de Lisboa Norte - Secção de Alenquer",
+      "morada": "Calçada Francisco Carmo, Palácio da Justiça, 2580-369 Alenquer"
+    },
+    "DIAP_LISBOA_OESTE_OEIRAS": {
+      "comarca": "Comarca de Lisboa Oeste",
+      "designacao": "DIAP da Comarca de Lisboa Oeste - Sede (Oeiras)",
+      "morada": "Rua Marquês de Pombal, Palácio da Justiça, 2784-511 Oeiras"
+    },
+    "DIAP_LISBOA_OESTE_SINTRA": {
+      "comarca": "Comarca de Lisboa Oeste",
+      "designacao": "DIAP da Comarca de Lisboa Oeste - Secção de Sintra",
+      "morada": "Av. Desembargador Ferreira da Silva, Palácio da Justiça, 2710-436 Sintra"
+    },
+    "DIAP_LISBOA_OESTE_CASCAIS": {
+      "comarca": "Comarca de Lisboa Oeste",
+      "designacao": "DIAP da Comarca de Lisboa Oeste - Secção de Cascais",
+      "morada": "Av. Marechal Carmona, Palácio da Justiça, 2750-313 Cascais"
+    },
+    "DIAP_LISBOA_OESTE_AMADORA": {
+      "comarca": "Comarca de Lisboa Oeste",
+      "designacao": "DIAP da Comarca de Lisboa Oeste - Secção da Amadora",
+      "morada": "Praceta do Movimento das Forças Armadas, 2700-596 Amadora"
+    },
+    "DIAP_LISBOA_OESTE_MAFRA": {
+      "comarca": "Comarca de Lisboa Oeste",
+      "designacao": "DIAP da Comarca de Lisboa Oeste - Secção de Mafra",
+      "morada": "Av. 25 de Abril, Palácio da Justiça, 2640-456 Mafra"
+    },
+    "DIAP_MADEIRA": {
+      "comarca": "Comarca da Madeira",
+      "designacao": "DIAP da Comarca da Madeira - Sede (Funchal)",
+      "morada": "Rua Marquês do Funchal, Palácio da Justiça, 9004-548 Funchal"
+    },
+    "DIAP_PORTALEGRE": {
+      "comarca": "Comarca de Portalegre",
+      "designacao": "DIAP da Comarca de Portalegre - Sede (Portalegre)",
+      "morada": "Av. de Santo António, Palácio da Justiça, 7300-074 Portalegre"
+    },
+    "DIAP_PORTALEGRE_ELVAS": {
+      "comarca": "Comarca de Portalegre",
+      "designacao": "DIAP da Comarca de Portalegre - Secção de Elvas",
+      "morada": "Rua de Alcamim, Palácio da Justiça, 7350-094 Elvas"
+    },
+    "DIAP_PORTO": {
+      "comarca": "Comarca do Porto",
+      "designacao": "DIAP da Comarca do Porto - Sede (Porto)",
+      "morada": "Campo Mártires da Pátria, Palácio da Justiça, 4099-012 Porto"
+    },
+    "DIAP_PORTO_GAIA": {
+      "comarca": "Comarca do Porto",
+      "designacao": "DIAP da Comarca do Porto - Secção de Vila Nova de Gaia",
+      "morada": "Rua Conselheiro Veloso da Cruz, Palácio da Justiça, 4400-092 Vila Nova de Gaia"
+    },
+    "DIAP_PORTO_MATOSINHOS": {
+      "comarca": "Comarca do Porto",
+      "designacao": "DIAP da Comarca do Porto - Secção de Matosinhos",
+      "morada": "Av. D. Afonso Henriques, Palácio da Justiça, 4450-011 Matosinhos"
+    },
+    "DIAP_PORTO_MAIA": {
+      "comarca": "Comarca do Porto",
+      "designacao": "DIAP da Comarca do Porto - Secção da Maia",
+      "morada": "Praça Dr. José Vieira de Carvalho, Palácio da Justiça, 4470-202 Maia"
+    },
+    "DIAP_PORTO_GONDOMAR": {
+      "comarca": "Comarca do Porto",
+      "designacao": "DIAP da Comarca do Porto - Secção de Gondomar",
+      "morada": "Praça Manuel Guedes, Palácio da Justiça, 4420-193 Gondomar"
+    },
+    "DIAP_PORTO_VALONGO": {
+      "comarca": "Comarca do Porto",
+      "designacao": "DIAP da Comarca do Porto - Secção de Valongo",
+      "morada": "Av. 5 de Outubro, Palácio da Justiça, 4440-503 Valongo"
+    },
+    "DIAP_PORTO_PVARZIM": {
+      "comarca": "Comarca do Porto",
+      "designacao": "DIAP da Comarca do Porto - Secção da Póvoa de Varzim",
+      "morada": "Praça do Almada, Palácio da Justiça, 4490-438 Póvoa de Varzim"
+    },
+    "DIAP_PORTO_VCONDE": {
+      "comarca": "Comarca do Porto",
+      "designacao": "DIAP da Comarca do Porto - Secção de Vila do Conde",
+      "morada": "Praça Vasco da Gama, Palácio da Justiça, 4480-754 Vila do Conde"
+    },
+    "DIAP_PORTO_ESTE_PENAFIEL": {
+      "comarca": "Comarca do Porto Este",
+      "designacao": "DIAP da Comarca do Porto Este - Sede (Penafiel)",
+      "morada": "Av. Sacadura Cabral, Palácio da Justiça, 4560-480 Penafiel"
+    },
+    "DIAP_PORTO_ESTE_AMARANTE": {
+      "comarca": "Comarca do Porto Este",
+      "designacao": "DIAP da Comarca do Porto Este - Secção de Amarante",
+      "morada": "Alameda Teixeira de Pascoaes, Palácio da Justiça, 4600-011 Amarante"
+    },
+    "DIAP_PORTO_ESTE_FELGUEIRAS": {
+      "comarca": "Comarca do Porto Este",
+      "designacao": "DIAP da Comarca do Porto Este - Secção de Felgueiras",
+      "morada": "Praça da República, Palácio da Justiça, 4610-116 Felgueiras"
+    },
+    "DIAP_PORTO_ESTE_LOUSADA": {
+      "comarca": "Comarca do Porto Este",
+      "designacao": "DIAP da Comarca do Porto Este - Secção de Lousada",
+      "morada": "Av. Senhor dos Aflitos, Palácio da Justiça, 4620-656 Lousada"
+    },
+    "DIAP_PORTO_ESTE_MARCO": {
+      "comarca": "Comarca do Porto Este",
+      "designacao": "DIAP da Comarca do Porto Este - Secção de Marco de Canaveses",
+      "morada": "Av. Dr. Francisco Sá Carneiro, Palácio da Justiça, 4630-205 Marco de Canaveses"
+    },
+    "DIAP_PORTO_ESTE_PACOS": {
+      "comarca": "Comarca do Porto Este",
+      "designacao": "DIAP da Comarca do Porto Este - Secção de Paços de Ferreira",
+      "morada": "Praça da República, Palácio da Justiça, 4590-527 Paços de Ferreira"
+    },
+    "DIAP_PORTO_ESTE_PAREDES": {
+      "comarca": "Comarca do Porto Este",
+      "designacao": "DIAP da Comarca do Porto Este - Secção de Paredes",
+      "morada": "Av. da República, Palácio da Justiça, 4580-193 Paredes"
+    },
+    "DIAP_SANTAREM": {
+      "comarca": "Comarca de Santarém",
+      "designacao": "DIAP da Comarca de Santarém - Sede (Santarém)",
+      "morada": "Campo Sá da Bandeira, Palácio da Justiça, 2000-135 Santarém"
+    },
+    "DIAP_SANTAREM_TOMAR": {
+      "comarca": "Comarca de Santarém",
+      "designacao": "DIAP da Comarca de Santarém - Secção de Tomar",
+      "morada": "Rua Silva Magalhães, Palácio da Justiça, 2300-550 Tomar"
+    },
+    "DIAP_SANTAREM_TORRES_NOVAS": {
+      "comarca": "Comarca de Santarém",
+      "designacao": "DIAP da Comarca de Santarém - Secção de Torres Novas",
+      "morada": "Av. Dr. João Martins de Azevedo, Palácio da Justiça, 2350-486 Torres Novas"
+    },
+    "DIAP_SANTAREM_ABRANTES": {
+      "comarca": "Comarca de Santarém",
+      "designacao": "DIAP da Comarca de Santarém - Secção de Abrantes",
+      "morada": "Largo João de Deus, Palácio da Justiça, 2200-367 Abrantes"
+    },
+    "DIAP_SANTAREM_BENAVENTE": {
+      "comarca": "Comarca de Santarém",
+      "designacao": "DIAP da Comarca de Santarém - Secção de Benavente",
+      "morada": "Av. Dr. Francisco José Calheiros Lopes, Palácio da Justiça, 2130-012 Benavente"
+    },
+    "DIAP_SETUBAL": {
+      "comarca": "Comarca de Setúbal",
+      "designacao": "DIAP da Comarca de Setúbal - Sede (Setúbal)",
+      "morada": "Rua Cláudio Lagrange, Palácio da Justiça, 2904-504 Setúbal"
+    },
+    "DIAP_SETUBAL_SANTIAGO": {
+      "comarca": "Comarca de Setúbal",
+      "designacao": "DIAP da Comarca de Setúbal - Secção de Santiago do Cacém",
+      "morada": "Av. Manuel da Fonseca, Palácio da Justiça, 7540-105 Santiago do Cacém"
+    },
+    "DIAP_SETUBAL_SESIMBRA": {
+      "comarca": "Comarca de Setúbal",
+      "designacao": "DIAP da Comarca de Setúbal - Secção de Sesimbra",
+      "morada": "Rua da Cruz, Palácio da Justiça, 2970-738 Sesimbra"
+    },
+    "DIAP_VIANA": {
+      "comarca": "Comarca de Viana do Castelo",
+      "designacao": "DIAP da Comarca de Viana do Castelo - Sede (Viana do Castelo)",
+      "morada": "Av. Combatentes da Grande Guerra, Palácio da Justiça, 4900-563 Viana do Castelo"
+    },
+    "DIAP_VIANA_PONTE_LIMA": {
+      "comarca": "Comarca de Viana do Castelo",
+      "designacao": "DIAP da Comarca de Viana do Castelo - Secção de Ponte de Lima",
+      "morada": "Rua Agostinho José Taveira, Palácio da Justiça, 4990-072 Ponte de Lima"
+    },
+    "DIAP_VILA_REAL": {
+      "comarca": "Comarca de Vila Real",
+      "designacao": "DIAP da Comarca de Vila Real - Sede (Vila Real)",
+      "morada": "Av. Carvalho Araújo, Palácio da Justiça, 5000-657 Vila Real"
+    },
+    "DIAP_VILA_REAL_CHAVES": {
+      "comarca": "Comarca de Vila Real",
+      "designacao": "DIAP da Comarca de Vila Real - Secção de Chaves",
+      "morada": "Largo General Silveira, Palácio da Justiça, 5400-516 Chaves"
+    },
+    "DIAP_VISEU": {
+      "comarca": "Comarca de Viseu",
+      "designacao": "DIAP da Comarca de Viseu - Sede (Viseu)",
+      "morada": "Av. Alberto Sampaio, Palácio da Justiça, 3514-511 Viseu"
+    },
+    "DIAP_VISEU_LAMEGO": {
+      "comarca": "Comarca de Viseu",
+      "designacao": "DIAP da Comarca de Viseu - Secção de Lamego",
+      "morada": "Av. Visconde Guedes Teixeira, Palácio da Justiça, 5100-074 Lamego"
+    }
+  },
+  "mapa_concelhos": {
+    "abrantes": "DIAP_SANTAREM_ABRANTES",
+    "agueda": "DIAP_AVEIRO_AGUEDA",
+    "aguiar da beira": "DIAP_GUARDA",
+    "alandroal": "DIAP_EVORA",
+    "albergaria-a-velha": "DIAP_AVEIRO",
+    "albufeira": "DIAP_FARO_ALBUFEIRA",
+    "alcacer do sal": "DIAP_SETUBAL",
+    "alcanena": "DIAP_SANTAREM_TORRES_NOVAS",
+    "alcobaca": "DIAP_LEIRIA_ALCOBACA",
+    "alcochete": "DIAP_LISBOA_MONTIJO",
+    "alcoutim": "DIAP_FARO",
+    "alenquer": "DIAP_LISBOA_NORTE_ALENQUER",
+    "alfandega da fe": "DIAP_BRAGANCA_MIRANDELA",
+    "alijo": "DIAP_VILA_REAL",
+    "aljezur": "DIAP_FARO_PORTIMAO",
+    "aljustrel": "DIAP_BEJA",
+    "almada": "DIAP_LISBOA_ALMADA",
+    "almeida": "DIAP_GUARDA",
+    "almeirim": "DIAP_SANTAREM",
+    "almodovar": "DIAP_BEJA",
+    "alpiarca": "DIAP_SANTAREM",
+    "alter do chao": "DIAP_PORTALEGRE",
+    "alvaiazere": "DIAP_LEIRIA_POMBAL",
+    "alvito": "DIAP_BEJA",
+    "amadora": "DIAP_LISBOA_OESTE_AMADORA",
+    "amarante": "DIAP_PORTO_ESTE_AMARANTE",
+    "amares": "DIAP_BRAGA",
+    "anadia": "DIAP_AVEIRO_AGUEDA",
+    "angra do heroismo": "DIAP_ACORES_ANGRA",
+    "ansiao": "DIAP_LEIRIA_POMBAL",
+    "arcos de valdevez": "DIAP_VIANA_PONTE_LIMA",
+    "arganil": "DIAP_COIMBRA",
+    "armamar": "DIAP_VISEU_LAMEGO",
+    "arouca": "DIAP_AVEIRO_SMFEIRA",
+    "arraiolos": "DIAP_EVORA_MONTEMOR",
+    "arronches": "DIAP_PORTALEGRE",
+    "arruda dos vinhos": "DIAP_LISBOA_NORTE_VFXIRA",
+    "aveiro": "DIAP_AVEIRO",
+    "avis": "DIAP_PORTALEGRE",
+    "azambuja": "DIAP_LISBOA_NORTE_ALENQUER",
+    "baiao": "DIAP_PORTO_ESTE_MARCO",
+    "barcelos": "DIAP_BRAGA_BARCELOS",
+    "barrancos": "DIAP_BEJA",
+    "barreiro": "DIAP_LISBOA_BARREIRO",
+    "batalha": "DIAP_LEIRIA",
+    "beja": "DIAP_BEJA",
+    "belmonte": "DIAP_CASTELO_BRANCO_COVILHA",
+    "benavente": "DIAP_SANTAREM_BENAVENTE",
+    "bombarral": "DIAP_LEIRIA_CALDAS",
+    "borba": "DIAP_EVORA",
+    "boticas": "DIAP_VILA_REAL_CHAVES",
+    "braga": "DIAP_BRAGA",
+    "braganca": "DIAP_BRAGANCA",
+    "cabeceiras de basto": "DIAP_BRAGA_GUIMARAES",
+    "cadaval": "DIAP_LISBOA_NORTE_ALENQUER",
+    "caldas da rainha": "DIAP_LEIRIA_CALDAS",
+    "calheta": "DIAP_MADEIRA",
+    "calheta (acores)": "DIAP_ACORES_ANGRA",
+    "camara de lobos": "DIAP_MADEIRA",
+    "caminha": "DIAP_VIANA",
+    "campo maior": "DIAP_PORTALEGRE_ELVAS",
+    "cantanhede": "DIAP_COIMBRA",
+    "carrazeda de ansiaes": "DIAP_BRAGANCA_MIRANDELA",
+    "carregal do sal": "DIAP_VISEU",
+    "cartaxo": "DIAP_SANTAREM",
+    "cascais": "DIAP_LISBOA_OESTE_CASCAIS",
+    "castanheira de pera": "DIAP_LEIRIA_POMBAL",
+    "castelo branco": "DIAP_CASTELO_BRANCO",
+    "castelo de paiva": "DIAP_AVEIRO_SMFEIRA",
+    "castelo de vide": "DIAP_PORTALEGRE",
+    "castro daire": "DIAP_VISEU",
+    "castro marim": "DIAP_FARO",
+    "castro verde": "DIAP_BEJA",
+    "celorico da beira": "DIAP_GUARDA",
+    "celorico de basto": "DIAP_BRAGA_GUIMARAES",
+    "chamusca": "DIAP_SANTAREM",
+    "chaves": "DIAP_VILA_REAL_CHAVES",
+    "cinfaes": "DIAP_VISEU_LAMEGO",
+    "coimbra": "DIAP_COIMBRA",
+    "condeixa-a-nova": "DIAP_COIMBRA",
+    "constancia": "DIAP_SANTAREM_ABRANTES",
+    "coruche": "DIAP_SANTAREM_BENAVENTE",
+    "corvo": "DIAP_ACORES_HORTA",
+    "covilha": "DIAP_CASTELO_BRANCO_COVILHA",
+    "crato": "DIAP_PORTALEGRE",
+    "cuba": "DIAP_BEJA",
+    "elvas": "DIAP_PORTALEGRE_ELVAS",
+    "entroncamento": "DIAP_SANTAREM_TORRES_NOVAS",
+    "espinho": "DIAP_AVEIRO_SMFEIRA",
+    "esposende": "DIAP_BRAGA_BARCELOS",
+    "estarreja": "DIAP_AVEIRO",
+    "estremoz": "DIAP_EVORA",
+    "evora": "DIAP_EVORA",
+    "fafe": "DIAP_BRAGA_GUIMARAES",
+    "faro": "DIAP_FARO",
+    "felgueiras": "DIAP_PORTO_ESTE_FELGUEIRAS",
+    "ferreira do alentejo": "DIAP_BEJA",
+    "ferreira do zezere": "DIAP_SANTAREM_TOMAR",
+    "figueira da foz": "DIAP_COIMBRA_FIGUEIRA",
+    "figueira de castelo rodrigo": "DIAP_GUARDA",
+    "figueiro dos vinhos": "DIAP_LEIRIA_POMBAL",
+    "fornos de algodres": "DIAP_GUARDA",
+    "freixo de espada a cinta": "DIAP_BRAGANCA_MIRANDELA",
+    "fronteira": "DIAP_PORTALEGRE",
+    "funchal": "DIAP_MADEIRA",
+    "fundao": "DIAP_CASTELO_BRANCO_COVILHA",
+    "gaviao": "DIAP_PORTALEGRE",
+    "gois": "DIAP_COIMBRA",
+    "golega": "DIAP_SANTAREM_TORRES_NOVAS",
+    "gondomar": "DIAP_PORTO_GONDOMAR",
+    "gouveia": "DIAP_GUARDA_SEIA",
+    "grandola": "DIAP_SETUBAL",
+    "guarda": "DIAP_GUARDA",
+    "guimaraes": "DIAP_BRAGA_GUIMARAES",
+    "horta": "DIAP_ACORES_HORTA",
+    "idanha-a-nova": "DIAP_CASTELO_BRANCO",
+    "ilhavo": "DIAP_AVEIRO",
+    "lagoa": "DIAP_FARO_PORTIMAO",
+    "lagoa (acores)": "DIAP_ACORES_PONTA_DELGADA",
+    "lagos": "DIAP_FARO_PORTIMAO",
+    "lajes das flores": "DIAP_ACORES_HORTA",
+    "lajes do pico": "DIAP_ACORES_HORTA",
+    "lamego": "DIAP_VISEU_LAMEGO",
+    "leiria": "DIAP_LEIRIA",
+    "lisboa": "DIAP_LISBOA",
+    "loule": "DIAP_FARO_LOULE",
+    "loures": "DIAP_LISBOA_NORTE_LOURES",
+    "lourinha": "DIAP_LISBOA_NORTE_TORRES_VEDRAS",
+    "lousa": "DIAP_COIMBRA",
+    "lousada": "DIAP_PORTO_ESTE_LOUSADA",
+    "macao": "DIAP_SANTAREM_ABRANTES",
+    "macedo de cavaleiros": "DIAP_BRAGANCA",
+    "machico": "DIAP_MADEIRA",
+    "madalena": "DIAP_ACORES_HORTA",
+    "mafra": "DIAP_LISBOA_OESTE_MAFRA",
+    "maia": "DIAP_PORTO_MAIA",
+    "mangualde": "DIAP_VISEU",
+    "manteigas": "DIAP_GUARDA_SEIA",
+    "marco de canaveses": "DIAP_PORTO_ESTE_MARCO",
+    "marinha grande": "DIAP_LEIRIA",
+    "marvao": "DIAP_PORTALEGRE",
+    "matosinhos": "DIAP_PORTO_MATOSINHOS",
+    "mealhada": "DIAP_AVEIRO_AGUEDA",
+    "meda": "DIAP_GUARDA",
+    "melgaco": "DIAP_VIANA_PONTE_LIMA",
+    "mertola": "DIAP_BEJA",
+    "mesao frio": "DIAP_VILA_REAL",
+    "mira": "DIAP_COIMBRA",
+    "miranda do corvo": "DIAP_COIMBRA",
+    "miranda do douro": "DIAP_BRAGANCA",
+    "mirandela": "DIAP_BRAGANCA_MIRANDELA",
+    "mogadouro": "DIAP_BRAGANCA",
+    "moimenta da beira": "DIAP_VISEU_LAMEGO",
+    "moita": "DIAP_LISBOA_BARREIRO",
+    "moncao": "DIAP_VIANA_PONTE_LIMA",
+    "monchique": "DIAP_FARO_PORTIMAO",
+    "mondim de basto": "DIAP_VILA_REAL",
+    "monforte": "DIAP_PORTALEGRE",
+    "montalegre": "DIAP_VILA_REAL_CHAVES",
+    "montemor-o-novo": "DIAP_EVORA_MONTEMOR",
+    "montemor-o-velho": "DIAP_COIMBRA_FIGUEIRA",
+    "montijo": "DIAP_LISBOA_MONTIJO",
+    "mora": "DIAP_EVORA_MONTEMOR",
+    "mortagua": "DIAP_VISEU",
+    "moura": "DIAP_BEJA",
+    "mourao": "DIAP_EVORA",
+    "murca": "DIAP_VILA_REAL",
+    "murtosa": "DIAP_AVEIRO",
+    "nazare": "DIAP_LEIRIA_ALCOBACA",
+    "nelas": "DIAP_VISEU",
+    "nisa": "DIAP_PORTALEGRE",
+    "nordeste": "DIAP_ACORES_PONTA_DELGADA",
+    "obidos": "DIAP_LEIRIA_CALDAS",
+    "odemira": "DIAP_BEJA_ODEMIRA",
+    "odivelas": "DIAP_LISBOA_NORTE_LOURES",
+    "oeiras": "DIAP_LISBOA_OESTE_OEIRAS",
+    "oleiros": "DIAP_CASTELO_BRANCO",
+    "olhao": "DIAP_FARO_OLHAO",
+    "oliveira de azemeis": "DIAP_AVEIRO_SMFEIRA",
+    "oliveira de frades": "DIAP_VISEU",
+    "oliveira do bairro": "DIAP_AVEIRO_AGUEDA",
+    "oliveira do hospital": "DIAP_COIMBRA",
+    "ourem": "DIAP_SANTAREM_TOMAR",
+    "ourique": "DIAP_BEJA",
+    "ovar": "DIAP_AVEIRO_SMFEIRA",
+    "pacos de ferreira": "DIAP_PORTO_ESTE_PACOS",
+    "palmela": "DIAP_SETUBAL",
+    "pampilhosa da serra": "DIAP_COIMBRA",
+    "paredes": "DIAP_PORTO_ESTE_PAREDES",
+    "paredes de coura": "DIAP_VIANA_PONTE_LIMA",
+    "pedrogao grande": "DIAP_LEIRIA_POMBAL",
+    "penacova": "DIAP_COIMBRA",
+    "penafiel": "DIAP_PORTO_ESTE_PENAFIEL",
+    "penalva do castelo": "DIAP_VISEU",
+    "penamacor": "DIAP_CASTELO_BRANCO",
+    "penedono": "DIAP_VISEU_LAMEGO",
+    "penela": "DIAP_COIMBRA",
+    "peniche": "DIAP_LEIRIA_CALDAS",
+    "peso da regua": "DIAP_VILA_REAL",
+    "pinhel": "DIAP_GUARDA",
+    "pombal": "DIAP_LEIRIA_POMBAL",
+    "ponta delgada": "DIAP_ACORES_PONTA_DELGADA",
+    "ponta do sol": "DIAP_MADEIRA",
+    "ponte da barca": "DIAP_VIANA_PONTE_LIMA",
+    "ponte de lima": "DIAP_VIANA_PONTE_LIMA",
+    "ponte de sor": "DIAP_PORTALEGRE",
+    "portalegre": "DIAP_PORTALEGRE",
+    "portel": "DIAP_EVORA",
+    "portimao": "DIAP_FARO_PORTIMAO",
+    "porto": "DIAP_PORTO",
+    "porto de mos": "DIAP_LEIRIA",
+    "porto moniz": "DIAP_MADEIRA",
+    "porto santo": "DIAP_MADEIRA",
+    "povoa de lanhoso": "DIAP_BRAGA",
+    "povoa de varzim": "DIAP_PORTO_PVARZIM",
+    "povoacao": "DIAP_ACORES_PONTA_DELGADA",
+    "praia da vitoria": "DIAP_ACORES_ANGRA",
+    "proenca-a-nova": "DIAP_CASTELO_BRANCO",
+    "redondo": "DIAP_EVORA",
+    "reguengos de monsaraz": "DIAP_EVORA",
+    "resende": "DIAP_VISEU_LAMEGO",
+    "ribeira brava": "DIAP_MADEIRA",
+    "ribeira de pena": "DIAP_VILA_REAL",
+    "ribeira grande": "DIAP_ACORES_PONTA_DELGADA",
+    "rio maior": "DIAP_SANTAREM",
+    "sabrosa": "DIAP_VILA_REAL",
+    "sabugal": "DIAP_GUARDA",
+    "salvaterra de magos": "DIAP_SANTAREM_BENAVENTE",
+    "santa comba dao": "DIAP_VISEU",
+    "santa cruz": "DIAP_MADEIRA",
+    "santa cruz da graciosa": "DIAP_ACORES_ANGRA",
+    "santa cruz das flores": "DIAP_ACORES_HORTA",
+    "santa maria da feira": "DIAP_AVEIRO_SMFEIRA",
+    "santa marta de penaguiao": "DIAP_VILA_REAL",
+    "santana": "DIAP_MADEIRA",
+    "santarem": "DIAP_SANTAREM",
+    "santiago do cacem": "DIAP_SETUBAL_SANTIAGO",
+    "santo tirso": "DIAP_PORTO_MAIA",
+    "sao bras de alportel": "DIAP_FARO",
+    "sao joao da madeira": "DIAP_AVEIRO_SMFEIRA",
+    "sao joao da pesqueira": "DIAP_VISEU_LAMEGO",
+    "sao pedro do sul": "DIAP_VISEU",
+    "sao roque do pico": "DIAP_ACORES_HORTA",
+    "sao vicente": "DIAP_MADEIRA",
+    "sardoal": "DIAP_SANTAREM_ABRANTES",
+    "satao": "DIAP_VISEU",
+    "seia": "DIAP_GUARDA_SEIA",
+    "seixal": "DIAP_LISBOA_SEIXAL",
+    "sernancelhe": "DIAP_VISEU_LAMEGO",
+    "serpa": "DIAP_BEJA",
+    "serta": "DIAP_CASTELO_BRANCO",
+    "sesimbra": "DIAP_SETUBAL_SESIMBRA",
+    "setubal": "DIAP_SETUBAL",
+    "sever do vouga": "DIAP_AVEIRO",
+    "silves": "DIAP_FARO_PORTIMAO",
+    "sines": "DIAP_SETUBAL_SANTIAGO",
+    "sintra": "DIAP_LISBOA_OESTE_SINTRA",
+    "sobral de monte agraco": "DIAP_LISBOA_NORTE_TORRES_VEDRAS",
+    "soure": "DIAP_COIMBRA_FIGUEIRA",
+    "sousel": "DIAP_PORTALEGRE",
+    "tabua": "DIAP_COIMBRA",
+    "tabuaco": "DIAP_VISEU_LAMEGO",
+    "tarouca": "DIAP_VISEU_LAMEGO",
+    "tavira": "DIAP_FARO",
+    "terras de bouro": "DIAP_BRAGA",
+    "tomar": "DIAP_SANTAREM_TOMAR",
+    "tondela": "DIAP_VISEU",
+    "torre de moncorvo": "DIAP_BRAGANCA_MIRANDELA",
+    "torres novas": "DIAP_SANTAREM_TORRES_NOVAS",
+    "torres vedras": "DIAP_LISBOA_NORTE_TORRES_VEDRAS",
+    "trancoso": "DIAP_GUARDA",
+    "trofa": "DIAP_PORTO_MAIA",
+    "vagos": "DIAP_AVEIRO",
+    "vale de cambra": "DIAP_AVEIRO_SMFEIRA",
+    "valenca": "DIAP_VIANA_PONTE_LIMA",
+    "valongo": "DIAP_PORTO_VALONGO",
+    "valpacos": "DIAP_VILA_REAL_CHAVES",
+    "velas": "DIAP_ACORES_ANGRA",
+    "vendas novas": "DIAP_EVORA_MONTEMOR",
+    "viana do alentejo": "DIAP_EVORA",
+    "viana do castelo": "DIAP_VIANA",
+    "vidigueira": "DIAP_BEJA",
+    "vieira do minho": "DIAP_BRAGA",
+    "vila de rei": "DIAP_CASTELO_BRANCO",
+    "vila do bispo": "DIAP_FARO_PORTIMAO",
+    "vila do conde": "DIAP_PORTO_VCONDE",
+    "vila do porto": "DIAP_ACORES_PONTA_DELGADA",
+    "vila flor": "DIAP_BRAGANCA_MIRANDELA",
+    "vila franca de xira": "DIAP_LISBOA_NORTE_VFXIRA",
+    "vila franca do campo": "DIAP_ACORES_PONTA_DELGADA",
+    "vila nova da barquinha": "DIAP_SANTAREM_TORRES_NOVAS",
+    "vila nova de cerveira": "DIAP_VIANA_PONTE_LIMA",
+    "vila nova de famalicao": "DIAP_BRAGA_FAMALICAO",
+    "vila nova de foz coa": "DIAP_GUARDA",
+    "vila nova de gaia": "DIAP_PORTO_GAIA",
+    "vila nova de paiva": "DIAP_VISEU",
+    "vila nova de poiares": "DIAP_COIMBRA",
+    "vila pouca de aguiar": "DIAP_VILA_REAL",
+    "vila real": "DIAP_VILA_REAL",
+    "vila real de santo antonio": "DIAP_FARO",
+    "vila velha de rodao": "DIAP_CASTELO_BRANCO",
+    "vila verde": "DIAP_BRAGA",
+    "vila vicosa": "DIAP_EVORA",
+    "vimioso": "DIAP_BRAGANCA",
+    "vinhais": "DIAP_BRAGANCA",
+    "viseu": "DIAP_VISEU",
+    "vizela": "DIAP_BRAGA_GUIMARAES",
+    "vouzela": "DIAP_VISEU"
+  },
+  "mapa_localidades_alias": {
+    "milfontes": "odemira",
+    "vila nova de milfontes": "odemira",
+    "rio de mouro": "sintra",
+    "rinchoa": "sintra",
+    "cacem": "sintra",
+    "agualva": "sintra",
+    "queluz": "sintra",
+    "mem martins": "sintra",
+    "algueirao": "sintra",
+    "massama": "sintra",
+    "monte abraao": "sintra",
+    "colares": "sintra",
+    "alcabideche": "cascais",
+    "parede": "cascais",
+    "carcavelos": "cascais",
+    "estoril": "cascais",
+    "sao domingos de rana": "cascais",
+    "alges": "oeiras",
+    "carnaxide": "oeiras",
+    "barcarena": "oeiras",
+    "porto salvo": "oeiras",
+    "paco de arcos": "oeiras",
+    "ericeira": "mafra",
+    "malveira": "mafra",
+    "venda do pinheiro": "mafra",
+    "sacavem": "loures",
+    "moscavide": "loures",
+    "camarate": "loures",
+    "santa iria de azoia": "loures",
+    "povoa de santa iria": "vila franca de xira",
+    "alverca": "vila franca de xira",
+    "vialonga": "vila franca de xira",
+    "pontinha": "odivelas",
+    "canecas": "odivelas",
+    "ramada": "odivelas",
+    "famoes": "odivelas",
+    "corroios": "seixal",
+    "amora": "seixal",
+    "fernao ferro": "seixal",
+    "charneca de caparica": "almada",
+    "costa da caparica": "almada",
+    "caparica": "almada",
+    "lariana": "almada",
+    "pinhal novo": "palmela",
+    "quinta do anjo": "palmela",
+    "azeitao": "setubal",
+    "ermesinde": "valongo",
+    "alfena": "valongo",
+    "senhora da hora": "matosinhos",
+    "leca da palmeira": "matosinhos",
+    "sao mamede de infesta": "matosinhos",
+    "canidelo": "vila nova de gaia",
+    "avintes": "vila nova de gaia",
+    "valadares": "vila nova de gaia",
+    "carvalhos": "vila nova de gaia",
+    "quarteira": "loule",
+    "vilamoura": "loule",
+    "almancil": "loule",
+    "armacao de pera": "silves",
+    "alvor": "portimao",
+    "praia da rocha": "portimao",
+    "monte gordo": "vila real de santo antonio",
+    "fatima": "ourem"
+  }
+}
