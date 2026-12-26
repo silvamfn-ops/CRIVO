@@ -16,7 +16,7 @@ export function validateDraft(tipoMinuta, texto) {
     errors.push("Proibição tipográfica: contém travessões (— ou –). Substitua por vírgulas, dois-pontos ou frases curtas.");
   }
 
-  if ((tipoMinuta === "email" || tipoMinuta === "oficio_envio") && /impulso\s+processual/i.test(content)) {
+  if ((tipoMinuta === "email" || tipoMinuta === "oficio_envio" || tipoMinuta === "oficio_mp_diap") && /impulso\s+processual/i.test(content)) {
     errors.push("Proibição lexical: não utilizar 'impulso processual' (preferir 'prosseguimento do expediente' ou 'tramitação').");
   }
 

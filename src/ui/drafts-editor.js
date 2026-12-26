@@ -3,7 +3,8 @@ import { validateDraft } from "../validators/guardrails.js";
 const TABS = [
   { key: "email", label: "E-mail Denunciante" },
   { key: "auto_noticia", label: "Auto de Notícia" },
-  { key: "oficio_envio", label: "Ofício de Envio" },
+  { key: "oficio_mp_diap", label: "Ofício MP / DIAP" },
+  { key: "oficio_envio", label: "Ofício OPC / Outros" },
   { key: "arquivamento", label: "Arquivamento" }
 ];
 
@@ -16,6 +17,7 @@ export class DraftsEditor {
     this.drafts = {
       email: "",
       auto_noticia: "",
+      oficio_mp_diap: "",
       oficio_envio: "",
       arquivamento: ""
     };
@@ -26,6 +28,7 @@ export class DraftsEditor {
     this.drafts = {
       email: minutasObj?.email || "",
       auto_noticia: minutasObj?.auto_noticia || "",
+      oficio_mp_diap: minutasObj?.oficio_mp_diap || "",
       oficio_envio: minutasObj?.oficio_envio || "",
       arquivamento: minutasObj?.arquivamento || ""
     };

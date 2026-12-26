@@ -12,8 +12,6 @@ const ASSETS = [
   "./src/utils/email-parser.js",
   "./src/utils/pdf-extractor.js",
   "./src/utils/sugestao-arquivamento.js",
-  "./src/utils/mp-resolver.js",
-  "./src/data/mp-competencia.json",
   "./src/config/prompt.js",
   "./src/storage/db.js",
   "./src/storage/crypto.js",

@@ -29,6 +29,12 @@ export const STATE_FOLDERS = [
     folder: "04_Arquivado_Sem_Procedimento",
     label: "Arquivado sem Procedimento",
     ramo: "arquivamento"
+  },
+  {
+    state: "REMETIDO_MP_DIAP",
+    folder: "05_Remetido_MP_DIAP",
+    label: "Remetido ao MP / DIAP",
+    ramo: "remetido_mp_diap"
   }
 ];
 
