@@ -108,33 +108,20 @@
     <div class="main-wrap">
       <header class="topbar">
         <div class="topbar-left">
-          <div class="stage-indicator" title="Etapa atual do fluxo de trabalho">
-            <span class="stage-dot"></span>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-              <polyline points="7 10 12 15 17 10"/>
-              <line x1="12" y1="15" x2="12" y2="3"/>
-            </svg>
-            <span class="stage-prefix">ETAPA:</span>
-            <span id="stateBadge" class="stage-value">INGESTAO_SIOP_D</span>
-          </div>
-
+          <span id="stateBadge" class="state-pill">INGESTAO_SIOP_D</span>
           <div class="kpi-strip">
             <div class="kpi-card">
               <span class="kpi-label">Operador</span>
               <strong id="kpiOperator">Geral</strong>
             </div>
-            <div class="kpi-divider"></div>
             <div class="kpi-card">
               <span class="kpi-label">Checklist</span>
               <strong id="kpiChecklist">0/6</strong>
             </div>
-            <div class="kpi-divider"></div>
             <div class="kpi-card">
               <span class="kpi-label">Confiança</span>
               <strong id="kpiConfidence">---</strong>
             </div>
-            <div class="kpi-divider"></div>
             <div class="kpi-card">
               <span class="kpi-label">Prazo</span>
               <strong id="kpiDeadline">---</strong>
@@ -148,12 +135,7 @@
           <div class="topbar-divider"></div>
           <button id="btnInstallApp" type="button" class="btn btn-ghost btn-topbar hidden" title="Instalar CRIVO como aplicação no PC">Instalar</button>
           <button id="btnToggleFullscreen" type="button" class="btn btn-ghost btn-topbar" title="Alternar ecrã inteiro (F11)">Ecrã Inteiro</button>
-          <button id="btnOpenSettingsTop" type="button" class="btn btn-ghost btn-topbar btn-icon-topbar" title="Configurações &amp; Admin" aria-label="Configurações &amp; Admin">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="3"/>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-            </svg>
-          </button>
+          <button id="btnOpenSettingsTop" type="button" class="btn btn-ghost btn-topbar" title="Abrir separador Configurações & Admin">Configurações</button>
           <button id="btnExportPackage" type="button" class="btn btn-secondary btn-topbar">Exportar .secpol</button>
           <label class="btn btn-secondary btn-topbar file-label">
             Importar
@@ -272,23 +254,16 @@
               </ul>
             </div>
 
-            <div class="primary-action-stack">
-              <button id="btnAnalyze" type="button" class="btn btn-primary-ai" title="Executar Triagem IA (Ctrl+Enter)">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                  <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/>
-                </svg>
-                <span id="btnAnalyzeLabel">Analisar Triagem (IA)</span>
-                <kbd class="kbd-primary">Ctrl+↵</kbd>
+            <div class="actions-row primary-action-bar">
+              <button id="btnSaveLocal" type="button" class="btn btn-secondary" title="Guardar expediente (Ctrl+S)">
+                Guardar <kbd class="kbd-light">Ctrl+S</kbd>
               </button>
-
-              <div class="secondary-action-grid">
-                <button id="btnSaveLocal" type="button" class="btn btn-secondary" title="Guardar expediente (Ctrl+S)">
-                  Guardar <kbd class="kbd-light">Ctrl+S</kbd>
-                </button>
-                <button id="btnNextCase" type="button" class="btn btn-accent-soft" title="Guarda o estado atual na pasta de rede e abre novo expediente">
-                  Concluir →
-                </button>
-              </div>
+              <button id="btnAnalyze" type="button" class="btn btn-primary btn-grow" title="Executar Triagem IA (Ctrl+Enter)">
+                Analisar Triagem (IA) <kbd class="kbd-primary">Ctrl+↵</kbd>
+              </button>
+              <button id="btnNextCase" type="button" class="btn btn-accent" title="Guarda o estado atual na pasta de rede e abre novo expediente">
+                Concluir →
+              </button>
             </div>
 
             <hr class="divider" />
@@ -377,6 +352,31 @@
 
           <div class="panel-body">
             <div id="draftsEditorContainer"></div>
+
+            <div id="mpCompetenciaBox" class="closure-box hidden" aria-label="Competência Territorial do Ministério Público" style="margin-top:12px;">
+              <div class="evidence-header">
+                <strong>Ministério Público Competente (DIAP)</strong>
+                <span id="mpDetecaoBadge" class="chip">---</span>
+              </div>
+              <div id="mpResultadoBody" style="margin-top:6px; font-size:12.5px; line-height:1.45;">
+                <div id="mpDesignacaoText" style="font-weight:600;">---</div>
+                <div id="mpComarcaText" class="muted" style="font-size:12px;">---</div>
+                <div id="mpMoradaText" style="margin-top:3px; font-size:12px;">---</div>
+                <div id="mpAvisoText" class="alert alert-warn hidden" style="margin-top:6px;"></div>
+              </div>
+              <div class="grid-2" style="margin-top:8px; align-items:end;">
+                <label class="field">
+                  <span>Ajustar Concelho (Fallback Manual)</span>
+                  <select id="mpConcelhoSelect">
+                    <option value="">-- Selecionar concelho --</option>
+                  </select>
+                </label>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" id="btnAplicarMpDestino" class="btn btn-small btn-primary">Aplicar ao Destino</button>
+                  <button type="button" id="btnCopiarMoradaMp" class="btn btn-small btn-ghost">Copiar Morada</button>
+                </div>
+              </div>
+            </div>
 
             <hr class="divider" />
             <div id="caseClosureBox" class="closure-box" aria-label="Encerramento do Processo">

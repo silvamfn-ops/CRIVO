@@ -41,6 +41,11 @@ import { DraftsEditor } from "./ui/drafts-editor.js";
 import { parseDroppedMessageFile } from "./utils/email-parser.js";
 import { extractPdfTextOffline } from "./utils/pdf-extractor.js";
 import { sortCronologiaMensagens, hasPedidoDadosEnviado, avaliarSugestaoArquivamento } from "./utils/sugestao-arquivamento.js";
+import {
+  carregarBaseDadosMP,
+  determinarServicoMP,
+  listarConcelhosDisponiveis
+} from "./utils/mp-resolver.js";
 
 const MAX_INLINE_ATTACHMENT_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -80,6 +85,8 @@ let sharedDirHandle = null;
 let pendingImport = null;
 let currentNetworkMeta = { folder: null, fileName: null, loadedRemoteUpdatedAt: null };
 let activeSoftLockCaseId = null;
+let mpDatabaseCache = null;
+let currentMpResolution = null;
 let softLockHeartbeatTimer = null;
 
 function stopSoftLockHeartbeat() {
@@ -438,6 +445,7 @@ function createNewCaseState() {
   if (clDt) clDt.value = "";
   if (clTg) clTg.value = "";
   renderClosureUI();
+  renderMpCompetenciaUI(null, false);
   currentNetworkMeta = { folder: null, fileName: null, loadedRemoteUpdatedAt: null };
 
   const today = new Date().toISOString().slice(0, 10);
@@ -631,29 +639,18 @@ function checkAndPromptArchiveSuggestion({ forceOpen = false } = {}) {
 }
 
 
-function setAnalyzeButtonLabel(text) {
-  const lbl = document.getElementById("btnAnalyzeLabel");
-  if (lbl) {
-    lbl.textContent = text;
-    return;
-  }
-  const btn = document.getElementById("btnAnalyze");
-  if (btn) btn.textContent = text;
-}
-
 function updateAnalysisStaleBadge() {
-  const lbl = document.getElementById("btnAnalyzeLabel");
-  const currentText = lbl ? lbl.textContent : document.getElementById("btnAnalyze")?.textContent;
+  const btnAnalyze = document.getElementById("btnAnalyze");
   const badge = document.getElementById("confidenceBadge");
   if (analysisStale) {
-    setAnalyzeButtonLabel("Reanalisar Triagem (IA)");
+    if (btnAnalyze) btnAnalyze.textContent = "Reanalisar Triagem (IA)";
     if (badge && !badge.textContent.includes("Desatualizado")) {
       badge.className = "chip chip-warn";
       badge.title = "Foram alterados ou removidos anexos após a última análise.";
     }
   } else {
-    if (currentText === "Reanalisar Triagem (IA)") {
-      setAnalyzeButtonLabel("Analisar Triagem (IA)");
+    if (btnAnalyze && btnAnalyze.textContent === "Reanalisar Triagem (IA)") {
+      btnAnalyze.textContent = "Analisar Triagem (IA)";
     }
   }
 }
@@ -1423,6 +1420,7 @@ async function loadCaseById(id) {
     outSintese.textContent = "Sem parecer gerado.";
     outRiscos.innerHTML = '<li class="muted">Nenhum risco assinalado.</li>';
     outFullMarkdown.textContent = "O relatório estruturado aparecerá aqui após execução.";
+    renderMpCompetenciaUI(null, false);
   }
 
   const minutas = await getRecord("minutas", `min-${id}`);
@@ -1457,6 +1455,114 @@ function stripForbiddenSectionName(text) {
     .trim();
 }
 
+
+async function ensureMpDatabaseLoaded() {
+  if (mpDatabaseCache) return mpDatabaseCache;
+  try {
+    mpDatabaseCache = await carregarBaseDadosMP("./src/data/mp-competencia.json");
+    const sel = document.getElementById("mpConcelhoSelect");
+    if (sel && sel.options.length <= 1) {
+      const concelhos = listarConcelhosDisponiveis(mpDatabaseCache);
+      for (const c of concelhos) {
+        const opt = document.createElement("option");
+        opt.value = c.valor;
+        opt.textContent = c.label;
+        sel.appendChild(opt);
+      }
+    }
+  } catch (err) {
+    console.warn("Erro ao carregar base de dados do MP:", err);
+  }
+  return mpDatabaseCache;
+}
+
+function renderMpCompetenciaUI(res, autoFillDestino = false) {
+  currentMpResolution = res || null;
+  const box = document.getElementById("mpCompetenciaBox");
+  if (!box) return;
+
+  if (!res || !res.aplicavel) {
+    box.classList.add("hidden");
+    return;
+  }
+
+  box.classList.remove("hidden");
+  const badge = document.getElementById("mpDetecaoBadge");
+  const desigEl = document.getElementById("mpDesignacaoText");
+  const comarcaEl = document.getElementById("mpComarcaText");
+  const moradaEl = document.getElementById("mpMoradaText");
+  const avisoEl = document.getElementById("mpAvisoText");
+  const sel = document.getElementById("mpConcelhoSelect");
+
+  if (sel && res.concelho) {
+    sel.value = res.concelho;
+  }
+
+  if (res.encontrado && res.servico) {
+    if (badge) {
+      badge.textContent = res.metodoDetecao || "Identificado";
+      badge.className = "chip chip-ok";
+    }
+    if (desigEl) desigEl.textContent = res.servico.designacao;
+    if (comarcaEl) comarcaEl.textContent = res.servico.comarca;
+    if (moradaEl) moradaEl.textContent = res.servico.morada;
+    if (avisoEl) {
+      avisoEl.textContent = "";
+      avisoEl.classList.add("hidden");
+    }
+    if (autoFillDestino) {
+      const clTg = document.getElementById("closureTargetInput");
+      if (clTg && !clTg.value.trim()) {
+        clTg.value = res.servico.designacao;
+      }
+    }
+  } else {
+    if (badge) {
+      badge.textContent = "A confirmar";
+      badge.className = "chip chip-warn";
+    }
+    if (desigEl) desigEl.textContent = "Serviço do MP não determinado automaticamente";
+    if (comarcaEl) comarcaEl.textContent = "";
+    if (moradaEl) moradaEl.textContent = "";
+    if (avisoEl) {
+      avisoEl.textContent = res.aviso || "Selecione manualmente o concelho da ocorrência.";
+      avisoEl.classList.remove("hidden");
+    }
+  }
+}
+
+async function evaluateAndRenderMpFromParecer(structured, autoFillDestino = false) {
+  const dbMp = await ensureMpDatabaseLoaded();
+  if (!dbMp || !structured) {
+    renderMpCompetenciaUI(null, false);
+    return null;
+  }
+  const gerarAuto = Boolean(
+    structured.requer_auto_noticia === true ||
+    structured.ramo_decisao === "elaborar_auto" ||
+    (structured.minutas && (structured.minutas.auto_noticia || "").trim().length > 0)
+  );
+  const loc = structured.local_ocorrencia || {};
+  const textoFallback = [
+    loc.morada_completa || "",
+    structured.sintese_factos || "",
+    (structured.checklist || []).find((c) => (c.categoria || "").toLowerCase().includes("local"))?.detalhe || "",
+    emailBodyInput?.value || ""
+  ].join(" | ");
+
+  const res = determinarServicoMP(
+    {
+      concelho: loc.concelho || "",
+      freguesia: loc.freguesia_localidade || "",
+      textoLivre: textoFallback,
+      gerarAutoNoticia: gerarAuto
+    },
+    dbMp
+  );
+  renderMpCompetenciaUI(res, autoFillDestino);
+  return res;
+}
+
 function applyParecerToUI(structured, markdownReport) {
   outClassificacao.textContent = structured.classificacao || "---";
   outNatureza.textContent = structured.natureza_ilicito || "---";
@@ -1481,6 +1587,7 @@ function applyParecerToUI(structured, markdownReport) {
 
   outFullMarkdown.textContent = markdownReport || "";
   syncTopbarKpis();
+  evaluateAndRenderMpFromParecer(structured, false);
 }
 
 // --- LIGAÇÃO À PASTA DE REDE ---
@@ -1806,12 +1913,12 @@ document.getElementById("btnAnalyze").addEventListener("click", async () => {
 
   const btn = document.getElementById("btnAnalyze");
   btn.disabled = true;
-  setAnalyzeButtonLabel("A analisar...");
+  btn.textContent = "A analisar...";
   stateBadge.textContent = "TRIAGEM_IA";
 
   if (!validateRequiredFileDoc()) {
     btn.disabled = false;
-    setAnalyzeButtonLabel("Analisar Triagem (IA)");
+    btn.textContent = "Analisar Triagem (IA)";
     return;
   }
   try {
@@ -1871,6 +1978,7 @@ document.getElementById("btnAnalyze").addEventListener("click", async () => {
     removedEvidenceIds = [];
     updateAnalysisStaleBadge();
     applyParecerToUI(structured, cleanedReport);
+    await evaluateAndRenderMpFromParecer(structured, true);
 
     await putRecord("pareceres", {
       id: `par-${currentCaseId}`,
@@ -1893,7 +2001,43 @@ document.getElementById("btnAnalyze").addEventListener("click", async () => {
     showBanner(err.message, true);
   } finally {
     btn.disabled = false;
-    setAnalyzeButtonLabel("Analisar Triagem (IA)");
+    btn.textContent = "Analisar Triagem (IA)";
+  }
+});
+
+
+document.getElementById("mpConcelhoSelect")?.addEventListener("change", async (e) => {
+  const dbMp = await ensureMpDatabaseLoaded();
+  if (!dbMp) return;
+  const val = e.target.value;
+  if (!val) return;
+  const res = determinarServicoMP({ concelho: val, gerarAutoNoticia: true }, dbMp);
+  renderMpCompetenciaUI(res, false);
+});
+
+document.getElementById("btnAplicarMpDestino")?.addEventListener("click", () => {
+  if (!currentMpResolution?.encontrado || !currentMpResolution?.servico) {
+    showBanner("Selecione primeiro um concelho válido para determinar o DIAP.", true);
+    return;
+  }
+  const clTg = document.getElementById("closureTargetInput");
+  if (clTg) {
+    clTg.value = currentMpResolution.servico.designacao;
+    showBanner(`Destino preenchido: ${currentMpResolution.servico.designacao}`);
+  }
+});
+
+document.getElementById("btnCopiarMoradaMp")?.addEventListener("click", async () => {
+  if (!currentMpResolution?.encontrado || !currentMpResolution?.servico) {
+    showBanner("Sem morada de DIAP selecionada para copiar.", true);
+    return;
+  }
+  const texto = `${currentMpResolution.servico.designacao} — ${currentMpResolution.servico.morada}`;
+  try {
+    await navigator.clipboard.writeText(texto);
+    showBanner("Designação e morada do DIAP copiadas para a área de transferência.");
+  } catch {
+    showBanner("Não foi possível copiar automaticamente para a área de transferência.", true);
   }
 });
 

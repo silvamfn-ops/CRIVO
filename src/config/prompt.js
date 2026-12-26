@@ -9,7 +9,7 @@ Analisar cada mensagem entrada na Secção Policial da GNR e produzir a triagem 
 1. Avaliar suscetibilidade de notícia de crime / queixa-crime (Código Penal, CPP, Lei do Cibercrime, RGCO e legislação especial aplicável).
 2. Determinar natureza do procedimento (público, semipúblico, particular), legitimidade, tempestividade indiciária e competência territorial/material (incluindo eventuais conflitos com PSP, PJ ou outras entidades).
 3. Verificar suficiência identificativa e probatória (incluindo o teor textual extraído de anexos PDF quando disponível). Se \`fase_triagem\` for \`pos_complemento\`, avaliar os novos dados em conjunto com os anteriores sem repetir pedidos já satisfeitos.
-4. Decidir o ramo operacional e emitir apenas a(s) minuta(s) correspondente(s).
+4. Decidir o ramo operacional, extrair o local da ocorrência (concelho/freguesia) para determinação do serviço competente do Ministério Público (DIAP) sempre que haja lugar a Auto de Notícia (`requer_auto_noticia: true`), e emitir apenas a(s) minuta(s) correspondente(s).
 
 # Regras de Análise Jurídico-Operacional
 - Distinção obrigatória: Separar *crime* (relevância penal), *ilícito contraordenacional/administrativo*, *conflito cível/laboral/consumo* e *expediente informativo/insuficiente*.
@@ -41,6 +41,12 @@ Responde PRIMEIRO com um bloco JSON válido delimitado por \`\`\`json e \`\`\` c
   "sintese_factos": "Máximo 5 linhas factuais sem dados supérfluos",
   "dados_complementares_necessarios": true,
   "ramo_decisao": "pedido_dados | elaborar_auto | encaminhamento | arquivamento",
+  "requer_auto_noticia": false,
+  "local_ocorrencia": {
+    "concelho": "Nome exato do concelho da ocorrência em Portugal ou string vazia se desconhecido",
+    "freguesia_localidade": "Freguesia ou localidade da ocorrência ou string vazia",
+    "morada_completa": "Morada ou descrição do local dos factos ou string vazia"
+  },
   "checklist": [
     { "categoria": "Identificação do denunciante", "presente": false, "detalhe": "...", "critico": true },
     { "categoria": "Cronologia e local", "presente": false, "detalhe": "...", "critico": true },
